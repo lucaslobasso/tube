@@ -38,9 +38,9 @@ CI builds and smoke-tests the image on every push and publishes `ghcr.io/lucaslo
 
 ### Windows
 
-1. Build the bundle (see Development) or unzip `Tunebox-<version>-win-x64.zip` anywhere.
-2. Install yt-dlp: `winget install yt-dlp.yt-dlp`.
-3. Run `Tunebox.exe`. It starts its own server in the background and stops it when you quit.
+1. Install yt-dlp: `winget install yt-dlp.yt-dlp`.
+2. Build and install: `pwsh windows/publish.ps1; pwsh windows/install.ps1` (to `%LOCALAPPDATA%\Programs\Tunebox`, with a Start menu shortcut; add `-DesktopShortcut` for one on the desktop, `-Uninstall` to remove). Or unzip `Tunebox-<version>-win-x64.zip` anywhere.
+3. Run Tunebox. It starts its own server in the background and stops it when you quit.
 
 Windows asks once whether `tunebox-server` may use the network. Allow it on private networks if the TV should use this PC's server.
 

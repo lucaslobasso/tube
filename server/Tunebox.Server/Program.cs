@@ -6,7 +6,9 @@ using Tunebox.Server;
 var builder = WebApplication.CreateSlimBuilder(args);
 var opts = Options.From(builder.Configuration);
 
-builder.WebHost.UseUrls($"http://0.0.0.0:{opts.Port}");
+// "*" listens on IPv6 and IPv4 together (IPv4 only where IPv6 is off, e.g. some containers).
+// IPv4-only made every "localhost" caller on Windows wait ~2 s for the IPv6 attempt to fail.
+builder.WebHost.UseUrls($"http://*:{opts.Port}");
 builder.Logging.SetMinimumLevel(LogLevel.Warning);
 builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.TypeInfoResolverChain.Insert(0, TuneJson.Default));
 builder.Services.AddCors();

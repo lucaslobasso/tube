@@ -27,9 +27,10 @@ export function saveServer(url: string | null): void {
   write('server', url)
 }
 
+/** The saved volume. A saved (near) zero starts at full volume: the app should never open silent. */
 export function loadVolume(): number {
   const v = parseFloat(read('volume') || '')
-  return v >= 0 && v <= 1 ? v : 1
+  return v >= 0.05 && v <= 1 ? v : 1
 }
 
 export function saveVolume(v: number): void {

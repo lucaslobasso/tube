@@ -1,0 +1,13 @@
+bin/
+obj/
+node_modules/
+dist/
+dist-tizen/
+dist-windows/
+*.wgt
+*.user
+.vs/
+.env
+*.p12
+author.p12
+distributor.p12

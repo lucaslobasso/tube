@@ -15,6 +15,8 @@ builder.Services.AddSingleton(new Music(
     new HttpClient(new SocketsHttpHandler { AutomaticDecompression = DecompressionMethods.GZip, PooledConnectionLifetime = TimeSpan.FromMinutes(10) })
     { Timeout = TimeSpan.FromSeconds(15) }, opts));
 builder.Services.AddSingleton<IResolver>(new Resolver(opts));
+builder.Services.AddSingleton(new Images(new HttpClient(new SocketsHttpHandler { PooledConnectionLifetime = TimeSpan.FromMinutes(10) })
+{ Timeout = TimeSpan.FromSeconds(15) }));
 builder.Services.AddSingleton(new MediaClient(new HttpClient(new SocketsHttpHandler
 {
     AutomaticDecompression = DecompressionMethods.None,
@@ -105,6 +107,14 @@ api.MapGet("/radio", (Music m, string? id, string? list, string? cont) => Guard(
     if (list is not null && !Ids.Browse(list)) return Bad("invalid list");
     if (cont is not null && !Ids.Continuation(cont)) return Bad("invalid cont");
     return Results.Json(await m.Radio(id, list, cont), TuneJson.Default.RadioResult);
+}));
+
+api.MapGet("/img", (HttpContext ctx, Images images, string? u) => Guard(async () =>
+{
+    if (u is null || u.Length > 2048 || !Images.Allowed(u, out var uri)) return Bad("invalid image url");
+    var img = await images.Get(uri);
+    ctx.Response.Headers.CacheControl = "public, max-age=604800, immutable";
+    return Results.Bytes(img.Bytes, img.ContentType);
 }));
 
 // Resolves a track ahead of time (the next one in the queue), so pressing play is instant.

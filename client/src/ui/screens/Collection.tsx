@@ -1,0 +1,52 @@
+import { shuffled } from '../../queue'
+import { useApp, ScreenFrame } from '../app'
+import { Art, Button, Icon, Loader, TrackList, useAsync } from '../components'
+import { usePlayerState } from '../PlayerBar'
+
+/** An album or a playlist. */
+export function CollectionScreen(props: { active: boolean; kind: 'album' | 'playlist'; id: string }) {
+  const { api, player, nav } = useApp()
+  const s = usePlayerState()
+  const state = useAsync(() => (props.kind === 'album' ? api.album(props.id) : api.playlist(props.id)), [api, props.id])
+  const current = s.index >= 0 ? s.tracks[s.index] : null
+
+  return (
+    <ScreenFrame active={props.active}>
+      <Loader state={state}>
+        {(c) => (
+          <>
+            <header class="hero">
+              <Art src={c.thumb} px={400} class="hero-art" />
+              <div class="hero-text">
+                <div class="hero-kind">{c.kind === 'album' ? 'Album' : 'Playlist'}</div>
+                <h1 class="hero-title">{c.title}</h1>
+                <div class="hero-sub">
+                  {c.artists.map((a, i) => (
+                    <span key={a.id + i}>
+                      {i ? ', ' : ''}
+                      {a.id
+                        ? <a class="link" data-f="" tabIndex={-1} onClick={() => nav.push({ name: 'artist', id: a.id })}>{a.name}</a>
+                        : a.name}
+                    </span>
+                  ))}
+                </div>
+                <div class="hero-sub">{c.subtitle}</div>
+                <div class="hero-actions">
+                  <Button primary first onClick={() => player.play(c.tracks, 0)}><Icon name="play" />Play</Button>
+                  <Button onClick={() => player.play(shuffled(c.tracks), 0)}><Icon name="shuffle" />Shuffle</Button>
+                </div>
+              </div>
+            </header>
+            <TrackList
+              tracks={c.tracks}
+              showArt={c.kind === 'playlist'}
+              showAlbum={c.kind === 'playlist'}
+              currentId={current ? current.id : undefined}
+              onPlay={(i) => player.play(c.tracks, i)}
+            />
+          </>
+        )}
+      </Loader>
+    </ScreenFrame>
+  )
+}

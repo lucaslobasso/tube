@@ -34,6 +34,22 @@ public class LogicTests
         Assert.Throws<ResolveException>(() => Resolver.Source("file:///etc/passwd", "m4a"));
     }
 
+    [Theory]
+    [InlineData("https://lh3.googleusercontent.com/abc=w226-h226", true)]
+    [InlineData("https://yt3.ggpht.com/abc", true)]
+    [InlineData("https://i.ytimg.com/vi/x/hq.jpg", true)]
+    [InlineData("https://music.youtube.com/image/mixart?r=abc", true)]
+    [InlineData("https://music.youtube.com/youtubei/v1/browse", false)]
+    [InlineData("https://www.gstatic.com/youtube/media/ytm/images/artist_avatar.png", true)]
+    [InlineData("https://www.gstatic.com/other/x.png", false)]
+    [InlineData("http://lh3.googleusercontent.com/abc", false)]
+    [InlineData("https://lh3.googleusercontent.com:8443/abc", false)]
+    [InlineData("https://googleusercontent.com.evil.example/abc", false)]
+    [InlineData("https://evil.example/?h=.googleusercontent.com", false)]
+    [InlineData("https://127.0.0.1/abc", false)]
+    [InlineData("not a url", false)]
+    public void Image_proxy_only_fetches_google_image_hosts(string url, bool ok) => Assert.Equal(ok, Images.Allowed(url, out _));
+
     [Fact]
     public void Quote_escapes_json()
     {

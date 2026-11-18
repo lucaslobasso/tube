@@ -38,6 +38,8 @@ h1, h2, p { margin: 0; }
 .content { flex: 1; position: relative; min-width: 0; }
 .screen { position: absolute; top: 0; left: 0; right: 0; bottom: 0; overflow-y: auto; overflow-x: hidden; padding: 2.5rem 3rem 3rem; }
 .screen-hidden { display: none; }
+.screen::-webkit-scrollbar, .now-queue-list::-webkit-scrollbar { width: 0.6rem; }
+.screen::-webkit-scrollbar-thumb, .now-queue-list::-webkit-scrollbar-thumb { background: var(--line); border-radius: 0.3rem; }
 
 .page-title { font-size: 2.6rem; font-weight: 700; margin-bottom: 2rem; }
 .hint { color: var(--dim); font-size: 1.15rem; margin: 1rem 0; line-height: 1.5; }

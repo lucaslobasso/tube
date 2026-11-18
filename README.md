@@ -1,0 +1,108 @@
+# Tunebox
+
+A small, fast YouTube Music player for Windows and Samsung TVs (Tizen 5.0 and 5.5).
+
+Search, browse home, albums, playlists and artists, and play with an endless radio after your pick, like YouTube Music does. No account, no ads, no video. The TV app is a 15 KB (gzipped) script that runs well on 2019 and 2020 Samsung TVs.
+
+> Unofficial. Tunebox uses YouTube Music's private web API and [yt-dlp](https://github.com/yt-dlp/yt-dlp). It is for personal use, is not affiliated with Google or YouTube, and can break when YouTube changes things.
+
+## How it fits together
+
+```
+ Windows app (WebView2) ─┐
+ Samsung TV app ─────────┼──>  Tunebox server  ──>  YouTube Music (search, pages)
+ any browser ────────────┘     (port 7336)     ──>  yt-dlp ──> audio stream
+```
+
+The apps never talk to YouTube directly. The server does the YouTube work: it reads search results and pages from YouTube Music's private API, asks yt-dlp for each song's audio URL, and streams the audio (AAC) and album art to the apps. That keeps the TV app tiny, and when YouTube breaks something there is one place to fix it, usually by updating yt-dlp.
+
+## Requirements
+
+- **Server:** Windows (the Windows app bundles it) or anything that runs .NET 11. Plus **yt-dlp**: `winget install yt-dlp.yt-dlp`, or put `yt-dlp.exe` next to `Tunebox.exe`.
+- **Windows app:** Windows 10 or 11 with the .NET 11 Desktop Runtime. WebView2 ships with Windows 11.
+- **TV:** a Samsung TV on Tizen 5.0 or newer, Tizen Studio on a PC, and Developer Mode on the TV. See [client/shells/tizen/README.md](client/shells/tizen/README.md).
+
+## Install
+
+### Windows
+
+1. Build the bundle (see Development) or unzip `Tunebox-<version>-win-x64.zip` anywhere.
+2. Install yt-dlp: `winget install yt-dlp.yt-dlp`.
+3. Run `Tunebox.exe`. It starts its own server in the background and stops it when you quit.
+
+Windows asks once whether `tunebox-server` may use the network. Allow it on private networks if the TV should use this PC's server.
+
+### Samsung TV
+
+Follow [client/shells/tizen/README.md](client/shells/tizen/README.md) to build and install `Tunebox.wgt`. On first start, type the IP of the PC running the server. The TV can use the Windows app's server while the app is open, or a server you run on its own:
+
+```
+server\tunebox-server.exe          (from the Windows bundle; or `dotnet run` in server/)
+```
+
+### Any browser
+
+Open `http://<server>:7336/`. The server serves the same web client.
+
+## Settings
+
+Windows app, `tunebox.json` next to `Tunebox.exe` (comments allowed):
+
+| Key | Default | What it does |
+|---|---|---|
+| `server` | `""` | Use a server elsewhere, e.g. `"http://192.168.1.20:7336"`. Empty starts the bundled one. |
+| `port` | `7336` | Port of the bundled server. |
+| `ytDlp` | `""` | Path to yt-dlp. Empty: `yt-dlp.exe` next to `Tunebox.exe`, else PATH. |
+| `closeToTray` | `false` | Closing the window keeps the music playing in the tray. |
+
+Server, environment variables:
+
+| Variable | Default | What it does |
+|---|---|---|
+| `TUNEBOX_PORT` | `7336` | Port to listen on (all interfaces). |
+| `TUNEBOX_YTDLP` | `yt-dlp` | yt-dlp command or path. |
+| `TUNEBOX_LANG` | `en` | Language of titles and shelves. |
+| `TUNEBOX_REGION` | (from IP) | Two-letter region for charts and home, e.g. `AR`. |
+| `TUNEBOX_WEB` | `web` next to the server | Folder of the web client it serves. |
+| `TUNEBOX_CLIENT_VERSION` | built in | WEB_REMIX client version sent to YouTube; bump it if YouTube starts refusing requests. |
+
+The TV app stores its server address on the TV (Settings screen).
+
+## Using it
+
+- **Search**: songs, artists, albums and playlists. Playing a song starts its radio.
+- **Album / playlist**: Play, Shuffle, or pick a track.
+- **Artist**: top songs, albums, singles, related artists, and the artist's Radio.
+- **Now playing**: cover, progress, shuffle the rest of the queue, repeat (off, all, one), and the queue.
+- When a list ends, Tunebox carries on with a radio from the last track.
+- **Windows**: keyboard media keys, the Windows volume overlay and Bluetooth headset buttons control playback. The tray icon has Play/Pause, Next and Previous. Space toggles play; arrow keys move like on the TV.
+
+## Troubleshooting
+
+| Problem | Fix |
+|---|---|
+| Songs do not play, Settings says yt-dlp is missing | Install yt-dlp (`winget install yt-dlp.yt-dlp`) or set `ytDlp` / `TUNEBOX_YTDLP`. |
+| Songs stopped playing after working before | YouTube changed something. Update yt-dlp: `winget upgrade yt-dlp.yt-dlp` or `yt-dlp -U`. |
+| Search and home fail with a 502 | YouTube refused the API call. Try again later, or set a newer `TUNEBOX_CLIENT_VERSION`. |
+| The TV cannot connect | Check the PC's IP, that the server runs, and that Windows Firewall allows `tunebox-server` on private networks. |
+| The first song takes a few seconds | Normal: yt-dlp resolves it. The next track is resolved ahead, so it starts at once. |
+
+## Development
+
+```
+cd server && dotnet test                     # server tests (parsers run against real captured responses)
+cd client && npm install && npm test         # client tests
+cd client && npm run dev                     # web client on Vite, proxying /api to a server on :7336
+cd client && npm run build:tizen             # TV build + Chromium 63 compatibility guard
+pwsh windows/publish.ps1                     # Windows bundle in dist-windows/
+```
+
+Run the server from source with `cd server && dotnet run --project Tunebox.Server` (set `TUNEBOX_WEB=../client/dist` to also serve the web client).
+
+When a YouTube response shape changes, capture a fresh response, put it gzipped in `server/Tunebox.Server.Tests/Fixtures/`, and the parser tests show what broke.
+
+## Layout
+
+- `server/`: .NET 11 Native AOT server (`Tunebox.Server`) and its tests.
+- `client/`: TypeScript + Preact web client, one UI for Windows, TV and browsers. `shells/tizen/` packages it for TVs.
+- `windows/`: the Windows app (WinForms + WebView2) and `publish.ps1`.

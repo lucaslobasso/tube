@@ -1,6 +1,6 @@
 namespace Tunebox.Server;
 
-public sealed record Options(int Port, string YtDlp, string Lang, string Region, string ClientVersion, string WebDir)
+public sealed record Options(int Port, string YtDlp, string Lang, string Region, string ClientVersion, string WebDir, string YtDlpClients)
 {
     public const string Version = "0.1.0";
 
@@ -23,6 +23,8 @@ public sealed record Options(int Port, string YtDlp, string Lang, string Region,
             // Empty means YouTube picks the region from the server's IP.
             S(c, "TUNEBOX_REGION", ""),
             S(c, "TUNEBOX_CLIENT_VERSION", "1.20251110.01.00"),
-            S(c, "TUNEBOX_WEB", Path.Combine(AppContext.BaseDirectory, "web")));
+            S(c, "TUNEBOX_WEB", Path.Combine(AppContext.BaseDirectory, "web")),
+            // yt-dlp's YouTube clients ("none" = yt-dlp's own choice). See Resolver.Args.
+            S(c, "TUNEBOX_YTDLP_CLIENTS", "default,-tv_samsung,-tv,-tv_simply") is var cl && cl == "none" ? "" : cl);
     }
 }

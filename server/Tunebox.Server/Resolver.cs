@@ -23,6 +23,8 @@ public sealed class Resolver(Options opts) : IResolver
 {
     readonly TtlCache<AudioSource> cache = new(2000);
     readonly SemaphoreSlim slots = new(4);
+    // Tracks whose URL was refused once: the next resolve uses yt-dlp's plain defaults instead.
+    readonly System.Collections.Concurrent.ConcurrentDictionary<string, bool> fallback = new();
 
     // m4a (AAC) first: every target plays it, including Chromium 56 on Tizen 5.0. Opus/WebM is a last resort.
     const string Format = "bestaudio[ext=m4a]/bestaudio[acodec^=mp4a]/bestaudio";
@@ -33,7 +35,25 @@ public sealed class Resolver(Options opts) : IResolver
         return left > TimeSpan.Zero ? left : TimeSpan.FromMinutes(1);
     });
 
-    public void Forget(string videoId) => cache.Forget(videoId);
+    public void Forget(string videoId)
+    {
+        cache.Forget(videoId);
+        fallback[videoId] = true;
+    }
+
+    /// <summary>
+    /// The yt-dlp arguments for one attempt. With a JavaScript runtime (Deno) installed, yt-dlp
+    /// prefers YouTube's TV clients, and on 2026-11-18 their audio URLs were refused (403) to anyone
+    /// but yt-dlp's own downloader. The other default clients give URLs that play from any HTTP
+    /// client, so the TV ones are left out unless a URL was refused once.
+    /// </summary>
+    internal static List<string> Args(string videoId, string clients, bool plainDefaults)
+    {
+        var args = new List<string> { "-f", Format, "--no-playlist", "--no-warnings", "--quiet" };
+        if (!plainDefaults && clients.Length > 0) { args.Add("--extractor-args"); args.Add("youtube:player_client=" + clients); }
+        args.AddRange(["--print", "url", "--print", "ext", "--", "https://music.youtube.com/watch?v=" + videoId]);
+        return args;
+    }
 
     async Task<AudioSource> Run(string videoId)
     {
@@ -47,12 +67,7 @@ public sealed class Resolver(Options opts) : IResolver
                 UseShellExecute = false,
                 CreateNoWindow = true,
             };
-            foreach (var a in new[]
-            {
-                "-f", Format, "--no-playlist", "--no-warnings", "--quiet",
-                "--print", "url", "--print", "ext",
-                "--", "https://music.youtube.com/watch?v=" + videoId,
-            }) psi.ArgumentList.Add(a);
+            foreach (var a in Args(videoId, opts.YtDlpClients, fallback.TryRemove(videoId, out _))) psi.ArgumentList.Add(a);
 
             Process p;
             try { p = Process.Start(psi) ?? throw new ResolveException("could not start yt-dlp"); }

@@ -27,13 +27,18 @@ builder.Services.AddSingleton(new MediaClient(new HttpClient(new SocketsHttpHand
 
 var app = builder.Build();
 
-var ytdlpVersion = await Resolver.Version(opts.YtDlp);
 var webFound = Directory.Exists(opts.WebDir);
 Console.WriteLine($"Tunebox server {Options.Version} on port {opts.Port}");
-Console.WriteLine(ytdlpVersion is null
-    ? $"  WARNING: yt-dlp not found (\"{opts.YtDlp}\"). Browsing works, playback will not. Install yt-dlp or set TUNEBOX_YTDLP."
-    : $"  yt-dlp {ytdlpVersion}");
 Console.WriteLine($"  web client: {(webFound ? opts.WebDir : "not found (API only)")}");
+// Checked in the background: a cold yt-dlp start can take seconds, and the server should answer at once.
+string? ytdlpVersion = null;
+_ = Resolver.Version(opts.YtDlp).ContinueWith(t =>
+{
+    ytdlpVersion = t.Result;
+    Console.WriteLine(ytdlpVersion is null
+        ? $"  WARNING: yt-dlp not found (\"{opts.YtDlp}\"). Browsing works, playback will not. Install yt-dlp or set TUNEBOX_YTDLP."
+        : $"  yt-dlp {ytdlpVersion}");
+}, TaskScheduler.Default);
 
 // The TV app runs from file:// and the Windows app from a local origin, so any origin may call.
 app.UseCors(p => p.AllowAnyOrigin().WithMethods("GET", "HEAD", "OPTIONS").WithHeaders("Range").WithExposedHeaders("Content-Range", "Content-Length", "Accept-Ranges"));

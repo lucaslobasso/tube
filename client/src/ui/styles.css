@@ -37,7 +37,8 @@ h1, h2, p { margin: 0; }
 .main { flex: 1; display: flex; min-height: 0; }
 .content { flex: 1; position: relative; min-width: 0; }
 .screen { position: absolute; top: 0; left: 0; right: 0; bottom: 0; overflow-y: auto; overflow-x: hidden; padding: 2.5rem 3rem 3rem; }
-.screen-hidden { display: none; }
+/* More specific than any screen's own display (Now playing is a flex box), so hidden always wins. */
+.screen.screen-hidden { display: none; }
 .screen::-webkit-scrollbar, .now-queue-list::-webkit-scrollbar { width: 0.6rem; }
 .screen::-webkit-scrollbar-thumb, .now-queue-list::-webkit-scrollbar-thumb { background: var(--line); border-radius: 0.3rem; }
 
@@ -197,6 +198,14 @@ h1, h2, p { margin: 0; }
 .now-sub { color: var(--dim); font-size: 1.3rem; margin: 0.6rem 0 1.8rem; }
 .now-ctl { display: flex; align-items: center; justify-content: center; margin-top: 1.6rem; }
 .now-ctl .ctl { margin: 0 0.6rem; }
+.tabs { display: flex; flex: none; margin-bottom: 1rem; border-bottom: 1px solid var(--line); }
+.tab { height: 3.2rem; padding: 0 1.4rem; font-size: 1.25rem; font-weight: 700; color: var(--dim); border-bottom: 0.2rem solid transparent; margin-bottom: -1px; }
+.tab:hover { color: var(--text); }
+.tab-on { color: var(--text); border-bottom-color: var(--text); }
+.keys .tab:focus { box-shadow: inset 0 0 0 0.2rem var(--focus); border-radius: 0.4rem; }
+.tab-head { padding: 0.4rem 1rem 1rem; }
+.tab-head-title { font-size: 1.2rem; font-weight: 700; }
+.tab-head-sub { color: var(--dim); font-size: 0.95rem; margin-top: 0.2rem; }
 
 @media (max-width: 900px) {
   .rail { width: 5.6rem; padding: 2rem 0.6rem; }

@@ -68,8 +68,9 @@ public sealed class ServerHost : IDisposable
             process.BeginErrorReadLine();
         }
 
-        // Native AOT starts in well under a second; allow some slack for a cold disk.
-        for (var i = 0; i < 50; i++)
+        // Native AOT starts in well under a second; allow slack for a cold disk, an antivirus scan
+        // of a freshly installed exe, or the first-run firewall prompt.
+        for (var i = 0; i < 150; i++)
         {
             if (await Answers(Url)) return null;
             if (process.HasExited) return "The bundled server stopped right away.\n\n" + (Log ?? "");

@@ -76,6 +76,7 @@ Server, environment variables:
 | `TUNEBOX_LANG` | `en` | Language of titles and shelves. |
 | `TUNEBOX_REGION` | (from IP) | Two-letter region for charts and home, e.g. `AR`. |
 | `TUNEBOX_WEB` | `web` next to the server | Folder of the web client it serves. |
+| `TUNEBOX_YTDLP_CLIENTS` | `default,-tv_samsung,-tv,-tv_simply` | yt-dlp's YouTube clients (`player_client`); `none` lets yt-dlp choose. The TV clients are left out because their audio URLs are refused to anything but yt-dlp's own downloader. |
 | `TUNEBOX_CLIENT_VERSION` | built in | WEB_REMIX client version sent to YouTube; bump it if YouTube starts refusing requests. |
 
 The TV app stores its server address on the TV (Settings screen).
@@ -85,7 +86,7 @@ The TV app stores its server address on the TV (Settings screen).
 - **Search**: songs, artists, albums and playlists. Playing a song starts its radio.
 - **Album / playlist**: Play, Shuffle, or pick a track.
 - **Artist**: top songs, albums, singles, related artists, and the artist's Radio.
-- **Now playing**: cover, progress, shuffle the rest of the queue, repeat (off, all, one), and the queue.
+- **Now playing**: cover, progress, shuffle the rest of the queue, repeat (off, all, one), and two tabs: Up next (the queue) and Album (the playing song's album; pick a track to play the album from there).
 - When a list ends, Tunebox carries on with a radio from the last track.
 - **Windows**: keyboard media keys, the Windows volume overlay and Bluetooth headset buttons control playback. The tray icon has Play/Pause, Next and Previous. Space toggles play; arrow keys move like on the TV.
 

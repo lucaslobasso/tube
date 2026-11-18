@@ -51,6 +51,18 @@ public class LogicTests
     public void Image_proxy_only_fetches_google_image_hosts(string url, bool ok) => Assert.Equal(ok, Images.Allowed(url, out _));
 
     [Fact]
+    public void Resolver_skips_tv_clients_until_a_url_was_refused()
+    {
+        var normal = Resolver.Args("IluRBvnYMoY", "default,-tv", false);
+        Assert.Contains("youtube:player_client=default,-tv", normal);
+        Assert.Equal("https://music.youtube.com/watch?v=IluRBvnYMoY", normal[^1]);
+        Assert.Equal("--", normal[^2]);
+        var retry = Resolver.Args("IluRBvnYMoY", "default,-tv", true);
+        Assert.DoesNotContain("--extractor-args", retry);
+        Assert.DoesNotContain("--extractor-args", Resolver.Args("IluRBvnYMoY", "", false));
+    }
+
+    [Fact]
     public void Quote_escapes_json()
     {
         Assert.Equal("\"a\\\"b\\\\c\\u000a\"", Music.Quote("a\"b\\c\n"));

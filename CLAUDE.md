@@ -22,6 +22,7 @@ Tunebox is a lightweight YouTube Music player: a .NET server does all YouTube wo
 - Home continuations come back empty without `visitorData`; `Music` keeps the first response's visitor id and sends it (context + `X-Goog-Visitor-Id`).
 - Playlist tracks continue through the shelf's `continuationItemRenderer` token (`onResponseReceivedActions` in the reply). The section-level continuation leads to related playlists, not tracks.
 - Audio: do not extract streams in-house. The IOS client gives plain URLs but only the first chunk downloads without a PO token (403 after). yt-dlp handles this; the server prints `url` and `ext` with format `bestaudio[ext=m4a]` (itag 140, AAC in fragmented MP4). URLs carry `expire=`; the resolver caches until 10 minutes before.
+- yt-dlp clients: when a JavaScript runtime (Deno) is installed (winget installs it with yt-dlp, the Docker image ships it), yt-dlp prefers the TV clients (`c=TVHTML5`), and their URLs answered 403 to every client but yt-dlp's own downloader (2026-11-18). `Resolver.Args` passes `--extractor-args youtube:player_client=default,-tv_samsung,-tv,-tv_simply` (`TUNEBOX_YTDLP_CLIENTS`); after a refused URL the retry uses yt-dlp's plain defaults. The proxy logs refusals with the client name.
 - Images: browsers loading many tiles straight from Google's CDN get part of the burst refused (ERR_BLOCKED_BY_ORB). All art goes through `/api/img`, which only fetches Google/YouTube image hosts (`Images.Allowed`).
 
 ## Server rules

@@ -47,6 +47,12 @@ public sealed partial class MediaClient(HttpClient http)
             req.Headers.TryAddWithoutValidation("Range", $"bytes={start}-{end}");
             using var res = await http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ctx.RequestAborted);
 
+            if (!res.IsSuccessStatusCode)
+            {
+                var client = System.Web.HttpUtility.ParseQueryString(new Uri(src.Url).Query)["c"];
+                Console.WriteLine($"audio host answered {(int)res.StatusCode} for {id} (client {client}, bytes={start}-{end}, attempt {attempt + 1})");
+            }
+
             // Expired or revoked URL: resolve again once.
             if (res.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.Gone or HttpStatusCode.NotFound && attempt == 0)
             {

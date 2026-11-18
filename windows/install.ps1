@@ -57,6 +57,8 @@ foreach ($lnk in @($startLnk) + $(if ($DesktopShortcut) { @($deskLnk) } else { @
   $s.Save()
 }
 
+# Read PATH fresh: this shell may predate a `winget install yt-dlp`.
+$env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' + [Environment]::GetEnvironmentVariable('Path', 'User')
 $ytdlp = (Get-Command yt-dlp -ErrorAction SilentlyContinue) -or (Test-Path (Join-Path $dest 'yt-dlp.exe'))
 Write-Host "Installed to $dest (Start menu: Tunebox)." -ForegroundColor Green
 if (-not $ytdlp) { Write-Host 'yt-dlp was not found: songs will not play until you run  winget install yt-dlp.yt-dlp' -ForegroundColor Yellow }

@@ -13,6 +13,7 @@ Tunebox is a lightweight YouTube Music player: a .NET server does all YouTube wo
 - Server (in `server/`): `dotnet test`; `dotnet run --project Tunebox.Server` (env `TUNEBOX_YTDLP`, `TUNEBOX_WEB=../client/dist`).
 - Client (in `client/`): `npm run typecheck`, `npm test`, `npm run build`, `npm run build:tizen` (TV build + compatibility guard), `npm run package:tizen`.
 - Windows: `pwsh windows/publish.ps1` (web build + AOT server + app into `dist-windows/`).
+- Docker: `docker compose -f docker/compose.yaml up -d --build`. Docker is disabled on the user's PC (BIOS), so the image is only built and smoke-tested in CI (`.github/workflows/ci.yml`); never claim it runs on the user's machine until they ran it.
 - After client changes run typecheck, tests and `build:tizen`. After server changes run `dotnet test`.
 
 ## How YouTube is used (verified 2026-11-18)

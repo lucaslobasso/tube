@@ -24,6 +24,18 @@ The apps never talk to YouTube directly. The server does the YouTube work: it re
 
 ## Install
 
+### Server in Docker (recommended for the TV)
+
+The server runs on its own, restarts with Docker, and the image carries yt-dlp (updated on every start) and Deno, which yt-dlp uses for YouTube's player checks.
+
+```
+docker compose -f docker/compose.yaml up -d --build
+```
+
+Then point the TV app at this machine's IP, and in the Windows app set `"server": "http://localhost:7336"` in `tunebox.json` so it uses the container instead of its bundled server. When playback breaks after a YouTube change, `docker restart tunebox` updates yt-dlp. Settings go in `docker/compose.yaml` (or a `.env` next to it): `TUNEBOX_REGION`, `TUNEBOX_LANG`, `TUNEBOX_PORT`, `TUNEBOX_UPDATE_YTDLP`.
+
+CI builds and smoke-tests the image on every push and publishes `ghcr.io/lucaslobasso/tunebox:latest` from `main` (private: `docker login ghcr.io` before pulling).
+
 ### Windows
 
 1. Build the bundle (see Development) or unzip `Tunebox-<version>-win-x64.zip` anywhere.
@@ -105,4 +117,6 @@ When a YouTube response shape changes, capture a fresh response, put it gzipped 
 
 - `server/`: .NET 11 Native AOT server (`Tunebox.Server`) and its tests.
 - `client/`: TypeScript + Preact web client, one UI for Windows, TV and browsers. `shells/tizen/` packages it for TVs.
-- `windows/`: the Windows app (WinForms + WebView2) and `publish.ps1`.
+- `windows/`: the Windows app (WinForms + WebView2), `publish.ps1` and `install.ps1`.
+- `docker/`: `Dockerfile` (web client + AOT server + yt-dlp + Deno), `compose.yaml`, `entrypoint.sh`.
+- `.github/workflows/ci.yml`: tests, TV build, image build and smoke test; pushes the image from `main` and `v*` tags.

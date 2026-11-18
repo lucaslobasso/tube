@@ -1,0 +1,21 @@
+# Tunebox server. Start with:  docker compose -f docker/compose.yaml up -d --build
+# Then open http://<this machine>:7336/ in a browser, point the TV app at <this machine's IP>,
+# and (optionally) set "server" in the Windows app's tunebox.json to the same address.
+services:
+  tunebox:
+    # Built from this repo. To use the CI image instead: image: ghcr.io/lucaslobasso/tunebox:latest
+    # (the repo is private, so `docker login ghcr.io` first) and remove `build:`.
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+    image: tunebox:local
+    container_name: tunebox
+    restart: unless-stopped
+    ports:
+      - "${TUNEBOX_PORT:-7336}:7336"
+    environment:
+      # Two-letter region for home and charts (e.g. AR). Empty: YouTube decides from the IP.
+      TUNEBOX_REGION: ${TUNEBOX_REGION:-}
+      TUNEBOX_LANG: ${TUNEBOX_LANG:-en}
+      # 1: update yt-dlp on every start (recommended). 0: keep the version in the image.
+      TUNEBOX_UPDATE_YTDLP: ${TUNEBOX_UPDATE_YTDLP:-1}

@@ -1,0 +1,10 @@
+.git
+.claude
+**/node_modules
+**/bin
+**/obj
+client/dist
+client/dist-tizen
+dist-windows
+windows
+*.wgt

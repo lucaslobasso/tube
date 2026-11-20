@@ -1,7 +1,7 @@
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
-namespace Tunebox.Server;
+namespace Station.Server;
 
 /// <summary>
 /// Turns YouTube Music's private API responses (WEB_REMIX client) into the neutral models.

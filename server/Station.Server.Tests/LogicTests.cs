@@ -1,7 +1,31 @@
-namespace Tunebox.Server.Tests;
+using Microsoft.Extensions.Configuration;
+
+namespace Station.Server.Tests;
 
 public class LogicTests
 {
+    static Options Opts(params (string k, string v)[] env) =>
+        Options.From(new ConfigurationBuilder()
+            .AddInMemoryCollection(env.Select(e => new KeyValuePair<string, string?>(e.k, e.v))).Build());
+
+    [Fact]
+    public void Options_read_the_deprecated_TUNEBOX_names_as_a_fallback()
+    {
+        var o = Opts(("TUNEBOX_PORT", "9001"), ("TUNEBOX_RESOLVER_URL", "http://r:1/"), ("TUNEBOX_RESOLVER_TOKEN", " t "));
+        Assert.Equal(9001, o.Port);
+        Assert.Equal("http://r:1", o.ResolverUrl);
+        Assert.Equal("t", o.ResolverToken);
+    }
+
+    [Fact]
+    public void Options_prefer_STATION_over_TUNEBOX()
+    {
+        var o = Opts(("STATION_PORT", "9002"), ("TUNEBOX_PORT", "9001"));
+        Assert.Equal(9002, o.Port);
+        Assert.Equal(7336, Opts().Port);
+        Assert.Null(Opts().ResolverToken);
+    }
+
     [Theory]
     [InlineData("bytes=0-", 0L, null)]
     [InlineData("bytes=100-199", 100L, 199L)]

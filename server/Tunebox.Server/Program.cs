@@ -16,7 +16,8 @@ builder.Services.AddSingleton(opts);
 builder.Services.AddSingleton(new Music(
     new HttpClient(new SocketsHttpHandler { AutomaticDecompression = DecompressionMethods.GZip, PooledConnectionLifetime = TimeSpan.FromMinutes(10) })
     { Timeout = TimeSpan.FromSeconds(15) }, opts));
-builder.Services.AddSingleton<IResolver>(new Resolver(opts));
+if (opts.ResolverUrl is null) builder.Services.AddSingleton<IResolver>(new Resolver(opts));
+else builder.Services.AddSingleton(new RemoteResolver(opts.ResolverUrl, opts.ResolverToken));
 builder.Services.AddSingleton(new Images(new HttpClient(new SocketsHttpHandler { PooledConnectionLifetime = TimeSpan.FromMinutes(10) })
 { Timeout = TimeSpan.FromSeconds(15) }));
 builder.Services.AddSingleton(new MediaClient(new HttpClient(new SocketsHttpHandler
@@ -34,7 +35,8 @@ Console.WriteLine($"Tunebox server {Options.Version} on port {opts.Port}");
 Console.WriteLine($"  web client: {(webFound ? opts.WebDir : "not found (API only)")}");
 // Checked in the background: a cold yt-dlp start can take seconds, and the server should answer at once.
 string? ytdlpVersion = null;
-_ = Resolver.Version(opts.YtDlp).ContinueWith(t =>
+if (opts.ResolverUrl is not null) Console.WriteLine($"  audio: yt-resolver at {opts.ResolverUrl}");
+else _ = Resolver.Version(opts.YtDlp).ContinueWith(t =>
 {
     ytdlpVersion = t.Result;
     Console.WriteLine(ytdlpVersion is null
@@ -77,7 +79,12 @@ static async Task<IResult> Guard(Func<Task<IResult>> f)
     catch (TaskCanceledException) { return Upstream("YouTube timed out"); }
 }
 
-api.MapGet("/info", () => Results.Json(new InfoResponse("tunebox", Options.Version, ytdlpVersion is not null), TuneJson.Default.InfoResponse));
+api.MapGet("/info", async (HttpContext ctx) =>
+{
+    var remote = ctx.RequestServices.GetService<RemoteResolver>();
+    var extractor = remote is not null ? await remote.Extractor(ctx.RequestAborted) : ytdlpVersion is not null;
+    return Results.Json(new InfoResponse("tunebox", Options.Version, extractor), TuneJson.Default.InfoResponse);
+});
 
 api.MapGet("/home", (Music m) => Guard(async () => Results.Json(await m.Home(), TuneJson.Default.HomeResult)));
 
@@ -125,17 +132,26 @@ api.MapGet("/img", (HttpContext ctx, Images images, string? u) => Guard(async ()
 }));
 
 // Resolves a track ahead of time (the next one in the queue), so pressing play is instant.
-api.MapGet("/prepare/{id}", (IResolver r, string id) =>
+api.MapGet("/prepare/{id}", (HttpContext ctx, string id) =>
 {
     if (!Ids.Video(id)) return Bad("invalid id");
-    _ = r.Resolve(id).ContinueWith(t => _ = t.Exception, TaskScheduler.Default);
+    if (ctx.RequestServices.GetService<RemoteResolver>() is { } remote)
+    {
+        remote.Prepare(id);
+        return Results.NoContent();
+    }
+    _ = ctx.RequestServices.GetRequiredService<IResolver>().Resolve(id).ContinueWith(t => _ = t.Exception, TaskScheduler.Default);
     return Results.NoContent();
 });
 
-api.MapMethods("/stream/{id}", ["GET", "HEAD"], async (HttpContext ctx, IResolver r, MediaClient media, string id) =>
+api.MapMethods("/stream/{id}", ["GET", "HEAD"], async (HttpContext ctx, MediaClient media, string id) =>
 {
     if (!Ids.Video(id)) { await Bad("invalid id").ExecuteAsync(ctx); return; }
-    try { await media.Proxy(ctx, r, id); }
+    try
+    {
+        if (ctx.RequestServices.GetService<RemoteResolver>() is { } remote) await remote.Proxy(ctx, id);
+        else await media.Proxy(ctx, ctx.RequestServices.GetRequiredService<IResolver>(), id);
+    }
     catch (ResolveException e) when (!ctx.Response.HasStarted) { await Upstream(e.Message).ExecuteAsync(ctx); }
     catch (HttpRequestException e) when (!ctx.Response.HasStarted) { await Upstream("audio unreachable: " + e.Message).ExecuteAsync(ctx); }
     catch (Exception) when (ctx.RequestAborted.IsCancellationRequested) { /* the player moved on */ }

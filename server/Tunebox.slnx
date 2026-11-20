@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="Tunebox.Server.Tests/Tunebox.Server.Tests.csproj" />
+  <Project Path="Tunebox.Server/Tunebox.Server.csproj" />
+</Solution>

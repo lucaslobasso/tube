@@ -1,0 +1,98 @@
+namespace Tunebox.Server.Tests;
+
+public class LogicTests
+{
+    [Theory]
+    [InlineData("bytes=0-", 0L, null)]
+    [InlineData("bytes=100-199", 100L, 199L)]
+    [InlineData(" bytes=5-5 ", 5L, 5L)]
+    public void ParseRange_accepts_single_ranges(string header, long start, long? end)
+    {
+        var r = MediaClient.ParseRange(header);
+        Assert.NotNull(r);
+        Assert.Equal(start, r!.Value.start);
+        Assert.Equal(end, r.Value.end);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("bytes=-500")]
+    [InlineData("bytes=0-1,5-6")]
+    [InlineData("bytes=9-3")]
+    [InlineData("items=0-1")]
+    public void ParseRange_rejects_the_rest(string? header) => Assert.Null(MediaClient.ParseRange(header));
+
+    [Fact]
+    public void Resolver_accepts_only_googlevideo_https()
+    {
+        var src = Resolver.Source("https://rr1---sn-abc.googlevideo.com/videoplayback?expire=1795028230&itag=140", "m4a");
+        Assert.Equal("audio/mp4", src.MimeType);
+        Assert.Equal(DateTimeOffset.FromUnixTimeSeconds(1795028230), src.Expires);
+        Assert.Throws<ResolveException>(() => Resolver.Source("http://rr1.googlevideo.com/x", "m4a"));
+        Assert.Throws<ResolveException>(() => Resolver.Source("https://evil.example/x?.googlevideo.com", "m4a"));
+        Assert.Throws<ResolveException>(() => Resolver.Source("file:///etc/passwd", "m4a"));
+    }
+
+    [Theory]
+    [InlineData("https://lh3.googleusercontent.com/abc=w226-h226", true)]
+    [InlineData("https://yt3.ggpht.com/abc", true)]
+    [InlineData("https://i.ytimg.com/vi/x/hq.jpg", true)]
+    [InlineData("https://music.youtube.com/image/mixart?r=abc", true)]
+    [InlineData("https://music.youtube.com/youtubei/v1/browse", false)]
+    [InlineData("https://www.gstatic.com/youtube/media/ytm/images/artist_avatar.png", true)]
+    [InlineData("https://www.gstatic.com/other/x.png", false)]
+    [InlineData("http://lh3.googleusercontent.com/abc", false)]
+    [InlineData("https://lh3.googleusercontent.com:8443/abc", false)]
+    [InlineData("https://googleusercontent.com.evil.example/abc", false)]
+    [InlineData("https://evil.example/?h=.googleusercontent.com", false)]
+    [InlineData("https://127.0.0.1/abc", false)]
+    [InlineData("not a url", false)]
+    public void Image_proxy_only_fetches_google_image_hosts(string url, bool ok) => Assert.Equal(ok, Images.Allowed(url, out _));
+
+    [Fact]
+    public void Resolver_skips_tv_clients_until_a_url_was_refused()
+    {
+        var normal = Resolver.Args("IluRBvnYMoY", "default,-tv", false);
+        Assert.Contains("youtube:player_client=default,-tv", normal);
+        Assert.Equal("https://music.youtube.com/watch?v=IluRBvnYMoY", normal[^1]);
+        Assert.Equal("--", normal[^2]);
+        var retry = Resolver.Args("IluRBvnYMoY", "default,-tv", true);
+        Assert.DoesNotContain("--extractor-args", retry);
+        Assert.DoesNotContain("--extractor-args", Resolver.Args("IluRBvnYMoY", "", false));
+    }
+
+    [Fact]
+    public void Quote_escapes_json()
+    {
+        Assert.Equal("\"a\\\"b\\\\c\\u000a\"", Music.Quote("a\"b\\c\n"));
+    }
+
+    [Fact]
+    public async Task Cache_shares_one_fetch_and_forgets_failures()
+    {
+        var cache = new TtlCache<int>(10);
+        var calls = 0;
+        var gate = new TaskCompletionSource();
+        async Task<int> Fetch() { Interlocked.Increment(ref calls); await gate.Task; return 7; }
+
+        var a = cache.Get("k", Fetch, _ => TimeSpan.FromMinutes(1));
+        var b = cache.Get("k", Fetch, _ => TimeSpan.FromMinutes(1));
+        gate.SetResult();
+        Assert.Equal(7, await a);
+        Assert.Equal(7, await b);
+        Assert.Equal(1, calls);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => cache.Get("bad", () => Task.FromException<int>(new InvalidOperationException()), _ => TimeSpan.FromMinutes(1)));
+        Assert.Equal(3, await cache.Get("bad", () => Task.FromResult(3), _ => TimeSpan.FromMinutes(1)));
+    }
+
+    [Fact]
+    public async Task Cache_refetches_after_expiry()
+    {
+        var cache = new TtlCache<int>(10);
+        var n = 0;
+        Assert.Equal(1, await cache.Get("k", () => Task.FromResult(++n), _ => TimeSpan.Zero));
+        Assert.Equal(2, await cache.Get("k", () => Task.FromResult(++n), _ => TimeSpan.Zero));
+    }
+}

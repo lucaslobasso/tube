@@ -1,0 +1,160 @@
+using System.Net;
+using System.Text.Json;
+using Microsoft.Web.WebView2.Core;
+using Microsoft.Web.WebView2.WinForms;
+
+namespace Tunebox.Windows;
+
+/// <summary>
+/// The window: a WebView2 showing the Tunebox web client served by the Tunebox server, and a
+/// tray icon with playback controls. Media keys and the Windows media overlay come from the
+/// page's Media Session, which WebView2 forwards to Windows.
+/// </summary>
+public sealed class MainForm : Form
+{
+    public const string WindowTitle = "Tunebox";
+
+    readonly Settings settings;
+    readonly ServerHost server;
+    readonly WebView2 web = new() { Dock = DockStyle.Fill, DefaultBackgroundColor = Color.FromArgb(15, 15, 15) };
+    readonly NotifyIcon tray;
+    readonly ToolStripMenuItem playItem;
+    bool quitting;
+
+    public MainForm(Settings settings, ServerHost server)
+    {
+        this.settings = settings;
+        this.server = server;
+        Text = WindowTitle;
+        BackColor = Color.FromArgb(15, 15, 15);
+        MinimumSize = new Size(640, 480);
+        using (var s = typeof(MainForm).Assembly.GetManifestResourceStream("tunebox.ico"))
+            if (s is not null) Icon = new Icon(s);
+        RestorePlacement();
+        Controls.Add(web);
+
+        var menu = new ContextMenuStrip();
+        playItem = new ToolStripMenuItem("Play", null, (_, _) => Send("toggle"));
+        menu.Items.Add(playItem);
+        menu.Items.Add(new ToolStripMenuItem("Next", null, (_, _) => Send("next")));
+        menu.Items.Add(new ToolStripMenuItem("Previous", null, (_, _) => Send("prev")));
+        menu.Items.Add(new ToolStripSeparator());
+        menu.Items.Add(new ToolStripMenuItem("Show Tunebox", null, (_, _) => ShowFromTray()));
+        menu.Items.Add(new ToolStripMenuItem("Quit", null, (_, _) => Quit()));
+        tray = new NotifyIcon { Icon = Icon, Text = WindowTitle, Visible = true, ContextMenuStrip = menu };
+        tray.MouseClick += (_, e) => { if (e.Button == MouseButtons.Left) ShowFromTray(); };
+
+        Load += async (_, _) => await Start();
+    }
+
+    async Task Start()
+    {
+        var env = await CoreWebView2Environment.CreateAsync(null, Path.Combine(Program.DataDir, "WebView2"));
+        await web.EnsureCoreWebView2Async(env);
+        var core = web.CoreWebView2;
+        core.Settings.AreDevToolsEnabled = false;
+        core.Settings.IsStatusBarEnabled = false;
+        core.Settings.AreDefaultContextMenusEnabled = false;
+        core.Settings.IsZoomControlEnabled = true;
+        core.WebMessageReceived += OnMessage;
+        core.NewWindowRequested += (_, e) => e.Handled = true;
+        await Connect();
+    }
+
+    async Task Connect()
+    {
+        web.CoreWebView2.NavigateToString(Page("Starting Tunebox...", null));
+        var error = await server.Ensure();
+        if (error is null) web.CoreWebView2.Navigate(server.Url + "/");
+        else web.CoreWebView2.NavigateToString(Page("Tunebox could not reach its server", error));
+    }
+
+    void OnMessage(object? sender, CoreWebView2WebMessageReceivedEventArgs e)
+    {
+        string json;
+        try { json = e.WebMessageAsJson; } catch { return; }
+        if (json == "\"retry\"")
+        {
+            _ = Connect();
+            return;
+        }
+        PageState? s;
+        try { s = JsonSerializer.Deserialize(json, AppJson.Default.PageState); } catch (JsonException) { return; }
+        if (s is null || s.Type != "state") return;
+        playItem.Text = s.Playing ? "Pause" : "Play";
+        var tip = s.Title.Length > 0 ? $"{s.Title} - {s.Artist}" : WindowTitle;
+        tray.Text = tip.Length > 63 ? tip[..60] + "..." : tip; // NotifyIcon text is limited to 63 characters
+        Text = s.Title.Length > 0 && s.Playing ? $"{s.Title} - {WindowTitle}" : WindowTitle;
+    }
+
+    void Send(string cmd)
+    {
+        try { web.CoreWebView2?.PostWebMessageAsString(cmd); } catch { /* page not ready */ }
+    }
+
+    void ShowFromTray()
+    {
+        Show();
+        if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal;
+        Activate();
+    }
+
+    void Quit()
+    {
+        quitting = true;
+        Close();
+    }
+
+    protected override void OnFormClosing(FormClosingEventArgs e)
+    {
+        if (settings.CloseToTray && !quitting && e.CloseReason == CloseReason.UserClosing)
+        {
+            e.Cancel = true;
+            Hide();
+            return;
+        }
+        SavePlacement();
+        tray.Visible = false;
+        base.OnFormClosing(e);
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing) tray.Dispose();
+        base.Dispose(disposing);
+    }
+
+    void RestorePlacement()
+    {
+        var p = Placement.Load();
+        var rect = p is null ? Rectangle.Empty : new Rectangle(p.X, p.Y, p.Width, p.Height);
+        if (p is null || rect.Width < 640 || rect.Height < 480 || !Screen.AllScreens.Any(s => s.WorkingArea.IntersectsWith(rect)))
+        {
+            Size = new Size(1280, 800);
+            StartPosition = FormStartPosition.CenterScreen;
+            return;
+        }
+        StartPosition = FormStartPosition.Manual;
+        Bounds = rect;
+        if (p.Maximized) WindowState = FormWindowState.Maximized;
+    }
+
+    void SavePlacement()
+    {
+        var b = WindowState == FormWindowState.Normal ? Bounds : RestoreBounds;
+        new Placement { X = b.X, Y = b.Y, Width = b.Width, Height = b.Height, Maximized = WindowState == FormWindowState.Maximized }.Save();
+    }
+
+    /// <summary>A small page for "starting" and errors, with a Retry button when something failed.</summary>
+    static string Page(string title, string? detail)
+    {
+        var body = detail is null
+            ? ""
+            : $"<pre>{WebUtility.HtmlEncode(detail)}</pre><button onclick=\"chrome.webview.postMessage('retry')\">Retry</button>";
+        return "<!doctype html><html><head><meta charset=utf-8><style>"
+            + "body{margin:0;height:100vh;display:flex;align-items:center;justify-content:center;background:#0f0f0f;color:#f1f1f1;font:15px 'Segoe UI',sans-serif}"
+            + "div{max-width:640px;padding:24px}h1{font-size:22px;margin:0 0 12px}pre{white-space:pre-wrap;color:#aaa;font:13px Consolas,monospace;max-height:50vh;overflow:auto}"
+            + "button{margin-top:12px;padding:8px 20px;border:0;border-radius:18px;background:#f1f1f1;color:#000;font:600 14px 'Segoe UI';cursor:pointer}"
+            + $"</style></head><body><div><h1>{WebUtility.HtmlEncode(title)}</h1>{body}</div></body></html>";
+    }
+}

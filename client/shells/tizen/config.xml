@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<widget xmlns="http://www.w3.org/ns/widgets" xmlns:tizen="http://tizen.org/ns/widgets"
+        id="http://github.com/lucaslobasso/tunebox" version="0.1.0" viewmodes="maximized">
+  <tizen:application id="TuneboxTv.Tunebox" package="TuneboxTv" required_version="5.0"/>
+  <content src="index.html"/>
+  <icon src="icon.png"/>
+  <name>Tunebox</name>
+  <tizen:profile name="tv"/>
+  <feature name="http://tizen.org/feature/screen.size.normal.1080.1920"/>
+  <!-- The Tunebox server lives on the LAN at an address the user types in; album art comes from Google's CDN. -->
+  <access origin="*" subdomains="true"/>
+  <tizen:privilege name="http://tizen.org/privilege/internet"/>
+  <tizen:privilege name="http://tizen.org/privilege/tv.inputdevice"/>
+  <tizen:privilege name="http://developer.samsung.com/privilege/productinfo"/>
+  <!-- background-support keeps music playing when the user switches to another source or app. -->
+  <tizen:setting screen-orientation="landscape" context-menu="disable" background-support="enable" encryption="disable" install-location="auto" hwkey-event="enable"/>
+</widget>

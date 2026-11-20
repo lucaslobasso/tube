@@ -1,0 +1,69 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '11.0.x'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: client/package-lock.json
+      - name: Server tests
+        working-directory: server
+        run: dotnet test --nologo
+      - name: Client install
+        working-directory: client
+        run: npm ci --no-fund --no-audit
+      - name: Client typecheck and tests
+        working-directory: client
+        run: npm run typecheck && npm test
+      - name: TV build (Chromium 63 guard)
+        working-directory: client
+        run: npm run build:tizen
+
+  docker:
+    runs-on: ubuntu-latest
+    needs: test
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build image
+        run: docker build -f docker/Dockerfile -t tunebox:ci .
+      - name: Smoke test
+        run: |
+          docker run -d --name tb -p 7336:7336 tunebox:ci
+          for i in $(seq 1 90); do curl -sf localhost:7336/api/info && break; sleep 2; done
+          echo
+          docker logs tb
+          # No sidecar in this smoke test, so extractor is false; audio is covered by the compose setup.
+          curl -sf localhost:7336/ | grep -q '<div id="app">' || { echo "web client not served"; exit 1; }
+          curl -sf "localhost:7336/api/search?q=daft%20punk" | python3 -c "import json,sys; r=json.load(sys.stdin); n=len(r['songs']); print('search songs:', n); sys.exit(0 if n else 1)"
+          curl -sf localhost:7336/api/home | python3 -c "import json,sys; print('home shelves:', len(json.load(sys.stdin)['shelves']))"
+          # Audio from a datacenter IP is often refused by YouTube ("confirm you're not a bot"), so this only reports.
+          code=$(curl -s -o /tmp/stream.bin -w '%{http_code}' -H 'Range: bytes=0-99999' localhost:7336/api/stream/wU26xVT_vBU)
+          echo "stream status from the CI runner: $code (informational)"
+          [ "$code" = "206" ] || head -c 400 /tmp/stream.bin; echo
+          docker logs tb | tail -5
+      - name: Push to GHCR
+        if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
+        run: |
+          echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          tag=latest
+          case "$GITHUB_REF" in refs/tags/v*) tag="${GITHUB_REF#refs/tags/v}";; esac
+          docker tag tunebox:ci ghcr.io/lucaslobasso/tunebox:$tag
+          docker push ghcr.io/lucaslobasso/tunebox:$tag

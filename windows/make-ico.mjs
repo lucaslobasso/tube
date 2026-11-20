@@ -1,4 +1,4 @@
-// Wraps the TV icon (client/shells/tizen/icon.png, 512x512) into tunebox.ico for the Windows app.
+// Wraps the TV icon (client/shells/tizen/icon.png, 512x512) into station.ico for the Windows app.
 // Windows Vista and later read PNG-compressed icon entries; one 256x256 entry is scaled for the tray.
 // Usage: node windows/make-ico.mjs   (after node client/shells/tizen/make-icon.mjs)
 import { readFileSync, writeFileSync } from 'node:fs'
@@ -76,6 +76,6 @@ head.writeUInt16LE(1, 10) // planes
 head.writeUInt16LE(32, 12) // bpp
 head.writeUInt32LE(png.length, 14)
 head.writeUInt32LE(22, 18) // offset
-const out = join(here, 'Tunebox.Windows', 'tunebox.ico')
+const out = join(here, 'Station.Windows', 'station.ico')
 writeFileSync(out, Buffer.concat([head, png]))
 console.log(`Wrote ${out} (${head.length + png.length} bytes)`)

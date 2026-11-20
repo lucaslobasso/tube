@@ -11,3 +11,4 @@ dist-windows/
 *.p12
 author.p12
 distributor.p12
+.claude/worktrees/

@@ -1,8 +1,13 @@
 // Remote-control navigation. Anything with a `data-f` attribute can take focus; pressing an
 // arrow moves to the nearest such element in that direction, judged by position on screen.
-// No per-screen wiring is needed.
+// No per-screen wiring is needed. The shell nav (transit-ui <Nav>) joins the app's single base
+// scope through transit-ui focus-shell: Left / Down enters it on the current tab, Right / Up
+// returns to where focus was.
 
-export type Dir = 'left' | 'right' | 'up' | 'down'
+import { GROUP_ATTR, beyond, closestWith, inReach, isBaseScope, rememberMainFocus, shellMove } from './transit/src/focus-shell'
+import type { Dir } from './transit/src/focus-shell'
+
+export type { Dir }
 
 export interface Box {
   left: number
@@ -83,7 +88,7 @@ export function focused(): HTMLElement | null {
   const a = document.activeElement as HTMLElement | null
   if (!scope || !a || a === document.body) return null
   const holder = a.hasAttribute('data-f') ? a : (a.closest('[data-f]') as HTMLElement | null)
-  return holder && scope.contains(holder) ? holder : null
+  return holder && inReach(holder, scope, isBaseScope(scope)) ? holder : null
 }
 
 /** Scrolls the containers around `el` so it is fully on screen. */
@@ -110,6 +115,7 @@ export function focusEl(el: HTMLElement | null): boolean {
   if (!el) return false
   el.focus()
   reveal(el)
+  rememberMainFocus(el)
   return true
 }
 
@@ -138,9 +144,37 @@ export function move(dir: Dir): boolean {
   const scope = currentScope()
   if (!scope) return false
   const from = focused()
-  if (!from) return focusFirst()
-  const list = focusables(scope).filter((el) => el !== from)
-  const i = pickNext(from.getBoundingClientRect(), list.map((el) => el.getBoundingClientRect()), dir)
-  if (i < 0) return false
-  return focusEl(list[i])
+  if (!from) {
+    // After using the mouse nothing holds focus: start from what was clicked last, if it is still there.
+    const a = anchor
+    anchor = null
+    if (a && a.isConnected && (a.offsetWidth > 0 || a.offsetHeight > 0) && inReach(a, scope, isBaseScope(scope))) return focusEl(a)
+    return focusFirst()
+  }
+  const next = shellMove(from, dir, scope, isBaseScope(scope), pickNext)
+  // Up / Down along the rail stay on the rail: a group is left only across its edge (Right
+  // out of the rail, Up out of the tab bar), never toward content that is merely closer than
+  // the next item (Settings sits at the far bottom of the rail).
+  const group = closestWith(from, GROUP_ATTR)
+  if (next && group && !group.contains(next) && !beyond(group.getBoundingClientRect(), next.getBoundingClientRect(), dir)) {
+    const items = focusables(group).filter((el) => el !== from)
+    const i = pickNext(from.getBoundingClientRect(), items.map((el) => el.getBoundingClientRect()), dir)
+    return i < 0 ? false : focusEl(items[i])
+  }
+  return next ? focusEl(next) : false
+}
+
+let anchor: HTMLElement | null = null
+
+/** Remembers the element the mouse last used, so the next arrow key starts there. */
+export function setPointerAnchor(el: HTMLElement | null): void {
+  anchor = el
+}
+
+/**
+ * Keys mode: focus rings show and screens move focus on their own. Always on the TV; on a
+ * computer after an arrow key, until the mouse is used again.
+ */
+export function keysMode(): boolean {
+  return document.documentElement.classList.contains('keys')
 }

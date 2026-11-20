@@ -69,3 +69,99 @@ describe('pickNext vertical choices', () => {
     expect(pickNext(box(0, 240), boxes, 'up')).toBe(1)
   })
 })
+
+// ---- shell nav (transit-ui focus-shell) on Station's single app scope ----------------------
+
+/** Just enough DOM for focus.ts: attribute selectors only, boxes given by hand. */
+class FakeEl {
+  attrs: { [k: string]: string } = {}
+  children: FakeEl[] = []
+  parentElement: FakeEl | null = null
+  isConnected = true
+  constructor(public box: Box, attrs: { [k: string]: string } = {}) {
+    this.attrs = attrs
+  }
+  add(...kids: FakeEl[]): this {
+    for (const k of kids) {
+      k.parentElement = this
+      this.children.push(k)
+    }
+    return this
+  }
+  hasAttribute(n: string) { return Object.prototype.hasOwnProperty.call(this.attrs, n) }
+  getAttribute(n: string) { return this.hasAttribute(n) ? this.attrs[n] : null }
+  get offsetWidth() { return this.box.right - this.box.left }
+  get offsetHeight() { return this.box.bottom - this.box.top }
+  getBoundingClientRect() { return this.box }
+  contains(o: FakeEl | null): boolean {
+    for (let n = o; n; n = n.parentElement) if (n === this) return true
+    return false
+  }
+  private matches(sel: string) { return this.hasAttribute(sel.replace(/^\[|\]$/g, '')) }
+  closest(sel: string): FakeEl | null {
+    for (let n: FakeEl | null = this; n; n = n.parentElement) if (n.matches(sel)) return n
+    return null
+  }
+  querySelectorAll(sel: string): FakeEl[] {
+    const out: FakeEl[] = []
+    const walk = (e: FakeEl) => { for (const c of e.children) { if (c.matches(sel)) out.push(c); walk(c) } }
+    walk(this)
+    return out
+  }
+  querySelector(sel: string) { return this.querySelectorAll(sel)[0] || null }
+  focus() { (globalThis as unknown as { document: { activeElement: unknown } }).document.activeElement = this }
+}
+
+function shellPage() {
+  const item = (top: number, id: string, current = false) =>
+    new FakeEl(box(0, top, 80, 64), current ? { 'data-f': '', 'data-fk': 'nav-' + id, 'aria-current': 'page' } : { 'data-f': '', 'data-fk': 'nav-' + id })
+  const home = item(80, 'home')
+  const search = item(150, 'search', true)
+  const settings = item(700, 'settings')
+  const nav = new FakeEl(box(0, 0, 80, 800), { 'data-f-shell': '', 'data-f-group': 'nav' }).add(home, search, settings)
+  const tiles = [new FakeEl(box(100, 500), { 'data-f': '' }), new FakeEl(box(220, 500), { 'data-f': '' })]
+  const above = new FakeEl(box(100, 300), { 'data-f': '' })
+  const screen = new FakeEl(box(80, 0, 1000, 800)).add(above, ...tiles)
+  const root = new FakeEl(box(0, 0, 1080, 800), { 'data-f-base': '' }).add(nav, screen)
+  const doc = { activeElement: null as unknown, body: {}, querySelectorAll: (s: string) => root.querySelectorAll(s) }
+  ;(globalThis as unknown as { document: unknown }).document = doc
+  return { root, nav, home, search, settings, tiles, above }
+}
+
+describe('shell nav focus (Station single scope)', () => {
+  it('Left from the first column enters the rail on the current tab, Right returns', async () => {
+    const { pushScope, popScope, focusEl, move, focused } = await import('./focus')
+    const p = shellPage()
+    pushScope(p.root as unknown as HTMLElement)
+    try {
+      focusEl(p.tiles[0] as unknown as HTMLElement)
+      expect(move('left')).toBe(true)
+      // The current tab, although the tile is not level with it.
+      expect(focused()).toBe(p.search)
+      expect(move('down')).toBe(true)
+      expect(focused()).toBe(p.settings)
+      // The last item: nothing below on the rail, and the content is not entered sideways.
+      expect(move('down')).toBe(false)
+      expect(focused()).toBe(p.settings)
+      expect(move('right')).toBe(true)
+      expect(focused()).toBe(p.tiles[0])
+    } finally {
+      popScope(p.root as unknown as HTMLElement)
+    }
+  })
+
+  it('Up and Down in the content never slide into the rail', async () => {
+    const { pushScope, popScope, focusEl, move, focused } = await import('./focus')
+    const p = shellPage()
+    pushScope(p.root as unknown as HTMLElement)
+    try {
+      focusEl(p.tiles[0] as unknown as HTMLElement)
+      expect(move('up')).toBe(true)
+      expect(focused()).toBe(p.above)
+      expect(move('up')).toBe(false)
+      expect(focused()).toBe(p.above)
+    } finally {
+      popScope(p.root as unknown as HTMLElement)
+    }
+  })
+})

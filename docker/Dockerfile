@@ -1,5 +1,7 @@
-# Tunebox server + web client in one image.
+# Tunebox server + web client in one image. Audio comes from the yt-resolver sidecar
+# (TUNEBOX_RESOLVER_URL, see compose.yaml), so the image needs no Python, yt-dlp or Deno.
 # Build from the repo root:  docker build -f docker/Dockerfile -t tunebox .
+# Multi-arch: works for linux/amd64 and linux/arm64 (buildx sets TARGETARCH).
 
 # ---- web client ----------------------------------------------------------------------------
 FROM node:22-bookworm-slim AS web
@@ -11,38 +13,24 @@ RUN npm run build
 
 # ---- server (Native AOT) ---------------------------------------------------------------------
 FROM mcr.microsoft.com/dotnet/sdk:11.0 AS server
+ARG TARGETARCH
 RUN apt-get update && apt-get install -y --no-install-recommends clang zlib1g-dev && rm -rf /var/lib/apt/lists/*
 WORKDIR /src/server
 COPY server/ ./
-RUN dotnet publish Tunebox.Server -c Release -r linux-x64 -o /out --nologo \
+RUN case "${TARGETARCH:-amd64}" in arm64) RID=linux-arm64 ;; *) RID=linux-x64 ;; esac \
+ && dotnet publish Tunebox.Server -c Release -r "$RID" -o /out --nologo \
  && rm -f /out/*.pdb /out/*.dbg /out/*.staticwebassets.*.json
 
-# ---- deno (JavaScript runtime yt-dlp uses for YouTube's player challenges) -----------------
-FROM debian:bookworm-slim AS deno
-ARG DENO_VERSION=2.9.7
-ADD https://github.com/denoland/deno/releases/download/v${DENO_VERSION}/deno-x86_64-unknown-linux-gnu.zip /tmp/deno.zip
-RUN apt-get update && apt-get install -y --no-install-recommends unzip && unzip /tmp/deno.zip -d /out && chmod +x /out/deno
-
 # ---- runtime ---------------------------------------------------------------------------------
-# Python slim: yt-dlp runs as a Python package (no per-call unpacking like the standalone build),
-# and the image already has the OpenSSL and CA certificates the server needs.
-FROM python:3.13-slim-bookworm
-ARG YTDLP_VERSION=2026.10.26
-RUN useradd --create-home --uid 1000 tunebox \
- && python -m venv /opt/ytdlp \
- && /opt/ytdlp/bin/pip install --no-cache-dir "yt-dlp[default]==${YTDLP_VERSION}" \
- && chown -R tunebox:tunebox /opt/ytdlp
-COPY --from=deno /out/deno /usr/local/bin/deno
+# runtime-deps (Ubuntu): same distro as the sdk:11.0 build stage (glibc must match), with the native
+# libraries and CA certificates an AOT binary needs. Runs as its built-in non-root user "app".
+FROM mcr.microsoft.com/dotnet/runtime-deps:11.0
 COPY --from=server /out/tunebox-server /app/tunebox-server
 COPY --from=web /src/client/dist /app/web
-COPY docker/entrypoint.sh /app/entrypoint.sh
-RUN chmod +x /app/entrypoint.sh /app/tunebox-server
+RUN chmod +x /app/tunebox-server
 
 ENV TUNEBOX_PORT=7336 \
-    TUNEBOX_WEB=/app/web \
-    TUNEBOX_YTDLP=/opt/ytdlp/bin/yt-dlp \
-    TUNEBOX_UPDATE_YTDLP=1 \
-    PATH=/opt/ytdlp/bin:$PATH
-USER tunebox
+    TUNEBOX_WEB=/app/web
+USER app
 EXPOSE 7336
-ENTRYPOINT ["/app/entrypoint.sh"]
+ENTRYPOINT ["/app/tunebox-server"]

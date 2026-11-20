@@ -79,7 +79,7 @@ static async Task<IResult> Guard(Func<Task<IResult>> f)
     catch (TaskCanceledException) { return Upstream("YouTube timed out"); }
 }
 
-api.MapGet("/info", async (HttpContext ctx) =>
+api.MapGet("/info", async Task<IResult> (HttpContext ctx) =>
 {
     var remote = ctx.RequestServices.GetService<RemoteResolver>();
     var extractor = remote is not null ? await remote.Extractor(ctx.RequestAborted) : ytdlpVersion is not null;

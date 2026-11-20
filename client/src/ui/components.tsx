@@ -6,7 +6,12 @@ import type { Card, Track } from '../api'
 import { IME_CANCEL, IME_DONE, isTizen } from '../platform'
 import { artistNames } from '../player'
 import { focusInside, useApp } from './app'
-import { focusEl, move } from './focus'
+import { focusEl, keysMode, move } from './focus'
+import { Icon } from './transit/src/Icon'
+import type { IconName } from './transit/src/Icon'
+
+export { Icon }
+export type { IconName }
 
 // ---- data -----------------------------------------------------------------------------
 
@@ -41,7 +46,7 @@ export function useAsync<T>(fn: () => Promise<T>, deps: unknown[]): AsyncState<T
  * focus yet (the screen opened before its data), the screen's first item gets it, so the remote
  * works right away.
  */
-export function Loader<T>(props: { state: AsyncState<T>; children: (data: T) => ComponentChildren }) {
+export function Loader<T>(props: { state: AsyncState<T>; children: (data: T) => ComponentChildren; skeleton?: ComponentChildren }) {
   const { data, error } = props.state
   const mark = useRef<HTMLSpanElement>(null)
   const ready = data !== undefined || !!error
@@ -49,15 +54,19 @@ export function Loader<T>(props: { state: AsyncState<T>; children: (data: T) => 
     if (!ready || !mark.current) return
     const screen = mark.current.closest('.screen') as HTMLElement | null
     const a = document.activeElement
-    if (!screen || screen.classList.contains('screen-hidden')) return
+    if (!screen || screen.classList.contains('screen-hidden') || !keysMode()) return
     if (a && a !== document.body && screen.contains(a)) return
-    if (a && a !== document.body && a.closest('.bar, .rail')) return
+    if (a && a !== document.body && a.closest('.bar, .nav')) return
     focusInside(screen)
   }, [ready])
   return (
     <>
       <span ref={mark} class="loader-mark" />
-      {data !== undefined ? props.children(data) : error ? <Message text={error.message} onRetry={props.state.reload} /> : <Spinner />}
+      {data !== undefined
+        ? props.children(data)
+        : error
+          ? <ErrorState text={error.message} onRetry={props.state.reload} />
+          : props.skeleton || <Spinner />}
     </>
   )
 }
@@ -71,31 +80,6 @@ export function clock(seconds: number): string {
   const s = total % 60
   const pad = (n: number) => (n < 10 ? '0' : '') + n
   return h ? h + ':' + pad(m) + ':' + pad(s) : m + ':' + pad(s)
-}
-
-// ---- icons ----------------------------------------------------------------------------
-
-const PATHS: { [name: string]: string } = {
-  play: 'M8 5v14l11-7z',
-  pause: 'M6 5h4v14H6zM14 5h4v14h-4z',
-  next: 'M6 6l8.5 6L6 18zM16 6h2v12h-2z',
-  prev: 'M18 6l-8.5 6L18 18zM6 6h2v12H6z',
-  shuffle: 'M10.6 9.2L5.4 4 4 5.4l5.2 5.2 1.4-1.4zM14.5 4l2 2L4 18.6 5.4 20 18 7.5l2 2V4h-5.5zm.3 9.4l-1.4 1.4 3.1 3.1L14.5 20H20v-5.5l-2 2-3.2-3.1z',
-  repeat: 'M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4z',
-  home: 'M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z',
-  search: 'M15.5 14h-.8l-.3-.3A6.5 6.5 0 1 0 14 15.5l.3.3v.8l5 5 1.5-1.5-5-5zm-6 0a4.5 4.5 0 1 1 0-9 4.5 4.5 0 0 1 0 9z',
-  queue: 'M3 6h12v2H3zm0 4h12v2H3zm0 4h8v2H3zm14-4v6.2A3 3 0 1 0 19 19V12h3v-2h-5z',
-  settings: 'M19.4 13a7.5 7.5 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.3 7.3 0 0 0-1.7-1L15 3h-4l-.4 2.7a7.3 7.3 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.5 7.5 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1c.5.4 1.1.7 1.7 1L11 21h4l.4-2.7c.6-.3 1.2-.6 1.7-1l2.5 1 2-3.5-2.2-1.8zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z',
-  radio: 'M12 10a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm-5.7-2.3l-1.4-1.4a8 8 0 0 0 0 11.4l1.4-1.4a6 6 0 0 1 0-8.6zm11.4-1.4l-1.4 1.4a6 6 0 0 1 0 8.6l1.4 1.4a8 8 0 0 0 0-11.4z',
-  add: 'M3 10h11v2H3zm0-4h11v2H3zm0 8h7v2H3zm13-1v-3h-2v3h-3v2h3v3h2v-3h3v-2z',
-}
-
-export function Icon(props: { name: string; class?: string }) {
-  return (
-    <svg class={'icon ' + (props.class || '')} viewBox="0 0 24 24" aria-hidden="true">
-      <path d={PATHS[props.name]} fill="currentColor" />
-    </svg>
-  )
 }
 
 // ---- small pieces ---------------------------------------------------------------------
@@ -126,14 +110,62 @@ export function Button(props: {
 }
 
 export function Spinner() {
-  return <div class="spinner-wrap"><div class="spinner" /></div>
+  return <div class="spinner-wrap"><div class="spinner" role="status" aria-label="Loading" /></div>
 }
 
-export function Message(props: { text: string; onRetry?: () => void }) {
+/** Something failed: danger icon and wording (the accent is red too, so colour alone is not enough). */
+export function ErrorState(props: { text: string; title?: string; onRetry?: () => void }) {
   return (
-    <div class="message">
-      <p>{props.text}</p>
-      {props.onRetry ? <Button onClick={props.onRetry} first>Retry</Button> : null}
+    <div class="error" role="alert">
+      <Icon name="error" class="state-icon" />
+      <h2 class="state-title">{props.title || 'Something went wrong'}</h2>
+      <p class="state-text">{props.text}</p>
+      {props.onRetry
+        ? <div class="state-actions"><Button onClick={props.onRetry} first><Icon name="refresh" />Try again</Button></div>
+        : null}
+    </div>
+  )
+}
+
+/** Nothing to show yet, or nothing found. */
+export function EmptyState(props: { icon: IconName; title: string; text?: ComponentChildren; children?: ComponentChildren; class?: string }) {
+  return (
+    <div class={'empty' + (props.class ? ' ' + props.class : '')}>
+      <Icon name={props.icon} class="state-icon" />
+      <h2 class="state-title">{props.title}</h2>
+      {props.text ? <p class="state-text">{props.text}</p> : null}
+      {props.children ? <div class="state-actions">{props.children}</div> : null}
+    </div>
+  )
+}
+
+/** Inline error text: a danger icon plus the message. */
+export function ErrorText(props: { text: string }) {
+  return <span class="error-text"><Icon name="error" />{props.text}</span>
+}
+
+/** Placeholder tiles while a shelf page loads. */
+export function ShelfSkeleton(props: { rows?: number }) {
+  const rows: number[] = []
+  for (let i = 0; i < (props.rows || 2); i++) rows.push(i)
+  return (
+    <div aria-hidden="true">
+      {rows.map((r) => (
+        <section class="shelf" key={r}>
+          <div class="skeleton skeleton-title" />
+          <div class="shelf-scroll">
+            <div class="shelf-track">
+              {[0, 1, 2, 3, 4, 5, 6, 7].map((i) => (
+                <div class="tile" key={i}>
+                  <div class="skeleton tile-skel" />
+                  <div class="skeleton skeleton-line" />
+                  <div class="skeleton skeleton-line skeleton-line-short" />
+                </div>
+              ))}
+            </div>
+          </div>
+        </section>
+      ))}
     </div>
   )
 }
@@ -166,7 +198,7 @@ export function Art(props: { src: string; px: number; class?: string; round?: bo
       {url && !current.failed
         // A new key per attempt remounts the <img>, which makes the browser request it again.
         ? <img key={current.attempt} src={url} alt="" onError={onError} {...LAZY} />
-        : <Icon name="queue" class="art-fallback" />}
+        : <Icon name="music" class="art-fallback" />}
     </div>
   )
 }
@@ -186,6 +218,13 @@ export function TextField(props: {
   placeholder?: string
   first?: boolean
   autoFocus?: boolean
+  /** Leading icon; default search. */
+  icon?: IconName
+  /** URLs, addresses: no ligatures. */
+  noLiga?: boolean
+  /** Accessible name of the input. */
+  label?: string
+  class?: string
 }) {
   const wrap = useRef<HTMLDivElement>(null)
   const input = useRef<HTMLInputElement>(null)
@@ -221,13 +260,13 @@ export function TextField(props: {
   return (
     <div
       ref={wrap}
-      class="field"
+      class={'field' + (props.noLiga ? ' no-liga' : '') + (props.class ? ' ' + props.class : '')}
       data-f=""
       data-f-first={props.first ? '' : undefined}
       tabIndex={-1}
       onClick={() => { if (input.current && document.activeElement !== input.current) input.current.focus() }}
     >
-      <Icon name="search" class="field-icon" />
+      <Icon name={props.icon || 'search'} />
       <input
         ref={input}
         type="text"
@@ -236,6 +275,7 @@ export function TextField(props: {
         placeholder={props.placeholder}
         autoComplete="off"
         spellcheck={false}
+        aria-label={props.label || props.placeholder}
         onInput={(e) => props.onInput((e.currentTarget as HTMLInputElement).value)}
         onKeyDown={onKeyDown}
       />
@@ -259,17 +299,23 @@ export function useOpenCard(): (c: Card) => void {
 export function Tile(props: { card: Card; first?: boolean }) {
   const open = useOpenCard()
   const c = props.card
+  const wide = c.kind === 'video'
   return (
     <div
-      class={'tile' + (c.kind === 'video' ? ' tile-wide' : '')}
+      class={'card tile' + (wide ? ' tile-wide' : '') + (c.kind === 'artist' ? ' tile-round' : '')}
       data-f=""
       data-f-first={props.first ? '' : undefined}
       tabIndex={-1}
+      title={c.title}
       onClick={() => open(c)}
     >
-      <Art src={c.thumb} px={c.kind === 'video' ? 400 : 300} round={c.kind === 'artist'} class="tile-art" />
-      <div class="tile-title">{c.title}</div>
-      <div class="tile-sub">{c.subtitle}</div>
+      <div class={'card-box ' + (wide ? 'card-box-thumb' : 'card-box-square')}>
+        <Art src={c.thumb} px={wide ? 400 : 300} round={c.kind === 'artist'} class="card-img" />
+      </div>
+      <div class="card-meta">
+        <div class="card-title">{c.title}</div>
+        <div class="card-sub">{c.subtitle}</div>
+      </div>
     </div>
   )
 }
@@ -277,7 +323,7 @@ export function Tile(props: { card: Card; first?: boolean }) {
 export function ShelfRow(props: { title: string; items: Card[]; first?: boolean }) {
   return (
     <section class="shelf">
-      <h2 class="shelf-title">{props.title}</h2>
+      <h2 class="section-title">{props.title}</h2>
       <div class="shelf-scroll" data-hscroll="">
         <div class="shelf-track">
           {props.items.map((c, i) => <Tile key={c.kind + c.id + i} card={c} first={props.first && i === 0} />)}
@@ -319,23 +365,25 @@ export function TrackList(props: {
   }, [limit, total])
 
   return (
-    <div class="tracks" ref={root}>
+    <div class="tracks list" ref={root}>
       {shown.map((t, i) => (
         <div
           key={t.id + ':' + i}
-          class={'track' + (t.id === props.currentId ? ' track-current' : '')}
+          class={'track list-item' + (t.id === props.currentId ? ' is-current' : '')}
           data-f=""
           data-f-first={props.firstFocus && i === 0 ? '' : undefined}
           tabIndex={-1}
           onClick={() => props.onPlay(i)}
           onFocus={() => { if (i >= limit - 8) more() }}
         >
-          {props.showArt ? <Art src={t.thumb} px={120} class="track-art" /> : <div class="track-num">{i + 1}</div>}
-          <div class="track-main">
-            <div class="track-title">{t.title}</div>
-            <div class="track-sub">{artistNames(t)}{props.showAlbum && t.album ? ' • ' + t.album.name : ''}</div>
+          {props.showArt
+            ? <Art src={t.thumb} px={120} class="list-lead track-art" />
+            : <div class="list-lead track-num tnum">{t.id === props.currentId ? <Icon name="volume-2" /> : i + 1}</div>}
+          <div class="list-main">
+            <div class="list-title">{t.title}</div>
+            <div class="list-sub">{artistNames(t)}{props.showAlbum && t.album ? ' · ' + t.album.name : ''}</div>
           </div>
-          <div class="track-time">{t.duration ? clock(t.duration) : ''}</div>
+          <div class="list-side tnum">{t.duration ? clock(t.duration) : ''}</div>
         </div>
       ))}
     </div>

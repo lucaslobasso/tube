@@ -3,9 +3,11 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { isTizen } from '../platform'
 import { artistNames } from '../player'
-import type { PlayerState } from '../player'
-import { useApp } from './app'
-import { Art, Icon, clock } from './components'
+import type { Player, PlayerState } from '../player'
+import { useApp, useKeys } from './app'
+import { Art, ErrorText, Icon, clock } from './components'
+import type { IconName } from './components'
+import { focused } from './focus'
 
 export function usePlayerState(): PlayerState {
   const { player } = useApp()
@@ -14,133 +16,249 @@ export function usePlayerState(): PlayerState {
   return s
 }
 
-/**
- * Progress bar and times. Updated straight in the DOM on each timeupdate: re-rendering
- * four times a second would be wasted work on a TV.
- */
-export function Progress(props: { focusable?: boolean; large?: boolean }) {
-  const { player } = useApp()
-  const fill = useRef<HTMLDivElement>(null)
-  const pos = useRef<HTMLSpanElement>(null)
-  const dur = useRef<HTMLSpanElement>(null)
+// ---- sliders ----------------------------------------------------------------------------
 
+/**
+ * Pointer input for a horizontal slider: press and drag report a share (0..1) of the width.
+ * Pointer events with capture, so the drag keeps going outside the element.
+ */
+function onSlidePointer(e: PointerEvent, report: (share: number) => void): void {
+  const el = e.currentTarget as HTMLElement
+  const share = (x: number) => {
+    const r = el.getBoundingClientRect()
+    return r.width > 0 ? Math.max(0, Math.min(1, (x - r.left) / r.width)) : 0
+  }
+  report(share(e.clientX))
+  try { el.setPointerCapture(e.pointerId) } catch (err) { /* old engines */ }
+  const onMove = (m: PointerEvent) => report(share(m.clientX))
+  const onUp = () => {
+    el.removeEventListener('pointermove', onMove)
+    el.removeEventListener('pointerup', onUp)
+    el.removeEventListener('pointercancel', onUp)
+  }
+  el.addEventListener('pointermove', onMove)
+  el.addEventListener('pointerup', onUp)
+  el.addEventListener('pointercancel', onUp)
+}
+
+/** Left / Right on the focused slider `fk` call `step`. */
+function useSliderKeys(fk: string, active: boolean, step: (dir: -1 | 1) => void): void {
+  useKeys((a) => {
+    if (a !== 'left' && a !== 'right') return false
+    const f = focused()
+    if (!f || f.getAttribute('data-fk') !== fk) return false
+    step(a === 'left' ? -1 : 1)
+    return true
+  }, active)
+}
+
+/**
+ * Time position. Updated straight in the DOM on each timeupdate: re-rendering four times a
+ * second would be wasted work on a TV.
+ */
+function useTimeline(player: Player, paint: (share: number, pos: number, dur: number) => void): void {
+  const ref = useRef(paint)
+  ref.current = paint
   useEffect(() => {
     const a = player.audio
     const update = () => {
       const d = player.duration()
       const p = player.position()
-      if (fill.current) fill.current.style.transform = 'scaleX(' + (d > 0 ? Math.min(1, p / d) : 0) + ')'
-      if (pos.current) pos.current.textContent = clock(p)
-      if (dur.current) dur.current.textContent = d > 0 ? clock(d) : '-:--'
+      ref.current(d > 0 ? Math.min(1, p / d) : 0, p, d)
     }
     update()
     const events = ['timeupdate', 'durationchange', 'seeked', 'emptied', 'loadedmetadata']
     for (let i = 0; i < events.length; i++) a.addEventListener(events[i], update)
     return () => { for (let i = 0; i < events.length; i++) a.removeEventListener(events[i], update) }
   }, [player])
+}
 
-  const onClick = (e: MouseEvent) => {
-    const el = e.currentTarget as HTMLElement
-    const r = el.getBoundingClientRect()
+/**
+ * Seek slider with times. Focusable (`data-fk="seek"`): Left / Right skip 10 seconds; a click
+ * or drag jumps there.
+ */
+export function SeekBar(props: { active: boolean; first?: boolean }) {
+  const { player } = useApp()
+  const fill = useRef<HTMLDivElement>(null)
+  const thumb = useRef<HTMLDivElement>(null)
+  const pos = useRef<HTMLSpanElement>(null)
+  const dur = useRef<HTMLSpanElement>(null)
+  useTimeline(player, (share, p, d) => {
+    if (fill.current) fill.current.style.transform = 'scaleX(' + share + ')'
+    if (thumb.current) thumb.current.style.left = share * 100 + '%'
+    if (pos.current) pos.current.textContent = clock(p)
+    if (dur.current) dur.current.textContent = d > 0 ? clock(d) : '-:--'
+  })
+  useSliderKeys('seek', props.active, (dir) => player.skipBy(dir * 10))
+  const seekTo = (share: number) => {
     const d = player.duration()
-    if (d > 0 && r.width > 0) player.seek(((e.clientX - r.left) / r.width) * d)
+    if (d > 0) player.seek(share * d)
   }
-
   return (
-    <div class={'progress' + (props.large ? ' progress-large' : '')}>
-      <span class="progress-time" ref={pos}>0:00</span>
+    <div class="seek">
       <div
-        class="progress-bar"
-        data-f={props.focusable ? '' : undefined}
-        data-fk={props.focusable ? 'seek' : undefined}
-        tabIndex={props.focusable ? -1 : undefined}
-        onClick={onClick}
+        class="slider-custom seek-slider"
+        data-f=""
+        data-fk="seek"
+        data-f-first={props.first ? '' : undefined}
+        tabIndex={-1}
+        role="slider"
+        aria-label="Seek"
+        onPointerDown={(e) => onSlidePointer(e, seekTo)}
       >
-        <div class="progress-fill" ref={fill} />
+        <div class="slider-track"><div class="slider-fill seek-fill" ref={fill} /></div>
+        <div class="slider-thumb" ref={thumb} />
       </div>
-      <span class="progress-time" ref={dur}>-:--</span>
+      <div class="seek-times tnum">
+        <span ref={pos}>0:00</span>
+        <span ref={dur}>-:--</span>
+      </div>
     </div>
   )
 }
 
-export function PlayButton(props: { s: PlayerState; large?: boolean; first?: boolean }) {
+/** The thin line along the top of the player bar; click or drag to seek (not a d-pad stop). */
+function BarProgress() {
+  const { player } = useApp()
+  const fill = useRef<HTMLDivElement>(null)
+  useTimeline(player, (share) => {
+    if (fill.current) fill.current.style.transform = 'scaleX(' + share + ')'
+  })
+  return (
+    <div
+      class="bar-progress"
+      onPointerDown={(e) => onSlidePointer(e, (share) => {
+        const d = player.duration()
+        if (d > 0) player.seek(share * d)
+      })}
+    >
+      <div class="progress"><div class="progress-fill seek-fill" ref={fill} /></div>
+    </div>
+  )
+}
+
+function volumeIcon(v: number): IconName {
+  return v <= 0 ? 'volume-mute' : v < 0.34 ? 'volume-0' : v < 0.67 ? 'volume-1' : 'volume-2'
+}
+
+/** Volume: a focusable slider (Left / Right by 5%), and a mute toggle. Not on the TV (its own volume rules). */
+function Volume(props: { active: boolean }) {
+  const { player } = useApp()
+  const a = player.audio
+  const [v, setV] = useState(a.volume)
+  const before = useRef(a.volume || 1)
+  useEffect(() => {
+    const on = () => setV(a.volume)
+    a.addEventListener('volumechange', on)
+    return () => a.removeEventListener('volumechange', on)
+  }, [a])
+  const set = (n: number) => {
+    a.volume = Math.max(0, Math.min(1, Math.round(n * 100) / 100))
+    if (a.volume > 0) before.current = a.volume
+  }
+  useSliderKeys('volume', props.active, (dir) => set(a.volume + dir * 0.05))
+  const pct = Math.round(v * 100)
+  return (
+    <div class="volume">
+      <Ctl icon={volumeIcon(v)} title={v > 0 ? 'Mute' : 'Unmute'} small onClick={() => set(a.volume > 0 ? 0 : before.current)} />
+      <div
+        class="slider-custom volume-slider"
+        data-f=""
+        data-fk="volume"
+        tabIndex={-1}
+        role="slider"
+        aria-label="Volume"
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={pct}
+        title={'Volume ' + pct + '%'}
+        onPointerDown={(e) => onSlidePointer(e, set)}
+      >
+        <div class="slider-track"><div class="slider-fill" style={{ width: pct + '%' }} /></div>
+        <div class="slider-thumb" style={{ left: pct + '%' }} />
+      </div>
+    </div>
+  )
+}
+
+// ---- buttons ----------------------------------------------------------------------------
+
+export function PlayButton(props: { s: PlayerState; large?: boolean; first?: boolean; disabled?: boolean }) {
   const { player } = useApp()
   return (
     <button
       type="button"
-      class={'ctl ctl-play' + (props.large ? ' ctl-large' : '')}
-      data-f=""
+      class={'btn btn-icon btn-primary ctl ctl-play' + (props.large ? ' ctl-large' : '')}
+      data-f={props.disabled ? undefined : ''}
       data-f-first={props.first ? '' : undefined}
       tabIndex={-1}
+      aria-disabled={props.disabled ? 'true' : undefined}
       title={props.s.playing ? 'Pause' : 'Play'}
-      onClick={() => player.toggle()}
+      aria-label={props.s.playing ? 'Pause' : 'Play'}
+      onClick={() => { if (!props.disabled) player.toggle() }}
     >
-      {props.s.loading ? <div class="spinner spinner-small" /> : <Icon name={props.s.playing ? 'pause' : 'play'} />}
+      {props.s.loading ? <span class="spinner spinner-sm" /> : <Icon name={props.s.playing ? 'pause' : 'play'} />}
     </button>
   )
 }
 
-export function Ctl(props: { icon: string; title: string; onClick(): void; on?: boolean; badge?: string }) {
+export function Ctl(props: { icon: IconName; title: string; onClick(): void; on?: boolean; disabled?: boolean; small?: boolean }) {
   return (
     <button
       type="button"
-      class={'ctl' + (props.on ? ' ctl-on' : '')}
-      data-f=""
+      class={'btn btn-icon btn-ghost ctl' + (props.small ? ' btn-sm' : '') + (props.on ? ' ctl-on' : '')}
+      data-f={props.disabled ? undefined : ''}
       tabIndex={-1}
+      aria-disabled={props.disabled ? 'true' : undefined}
+      aria-pressed={props.on === undefined ? undefined : props.on}
       title={props.title}
-      onClick={props.onClick}
+      aria-label={props.title}
+      onClick={() => { if (!props.disabled) props.onClick() }}
     >
       <Icon name={props.icon} />
-      {props.badge ? <span class="ctl-badge">{props.badge}</span> : null}
     </button>
   )
 }
 
-function Volume() {
-  const { player } = useApp()
-  const [v, setV] = useState(player.audio.volume)
-  return (
-    <input
-      class="volume"
-      type="range"
-      min="0"
-      max="1"
-      step="0.02"
-      value={v}
-      title="Volume"
-      onInput={(e) => {
-        const n = parseFloat((e.currentTarget as HTMLInputElement).value)
-        player.audio.volume = n
-        setV(n)
-      }}
-    />
-  )
-}
+// ---- the bar ----------------------------------------------------------------------------
 
+/**
+ * Always shown, always the same height (the content is laid out around it): the playing track,
+ * or a quiet "Nothing playing" state. The track area opens Now playing.
+ */
 export function PlayerBar() {
   const { player, nav } = useApp()
   const s = usePlayerState()
   const t = s.index >= 0 ? s.tracks[s.index] : null
-  if (!t) return null
+  const empty = !t
   return (
-    <footer class="bar">
-      <Progress />
+    <footer class={'bar' + (empty ? ' bar-empty' : '')} aria-label="Player">
+      {empty ? <div class="bar-progress" /> : <BarProgress />}
       <div class="bar-row">
-        <div class="bar-track" data-f="" tabIndex={-1} onClick={() => nav.push({ name: 'now' })} title="Now playing">
-          <Art src={t.thumb} px={120} class="bar-art" />
-          <div class="bar-text">
-            <div class="bar-title">{t.title}</div>
-            <div class="bar-sub">{s.error ? <span class="error-text">{s.error}</span> : artistNames(t)}</div>
+        {t ? (
+          <div class="bar-track" data-f="" tabIndex={-1} onClick={() => nav.push({ name: 'now' })} title="Open Now playing">
+            <Art src={t.thumb} px={120} class="bar-art" />
+            <div class="bar-text">
+              <div class="bar-title">{t.title}</div>
+              <div class="bar-sub">{s.error ? <ErrorText text={s.error} /> : artistNames(t)}</div>
+            </div>
           </div>
-        </div>
+        ) : (
+          <div class="bar-track">
+            <div class="art bar-art bar-art-empty"><Icon name="music" class="art-fallback" /></div>
+            <div class="bar-text">
+              <div class="bar-title">Nothing playing</div>
+              <div class="bar-sub">{s.loading ? 'Starting the radio...' : s.error ? <ErrorText text={s.error} /> : 'Pick a song from Home or Search'}</div>
+            </div>
+          </div>
+        )}
         <div class="bar-ctl">
-          <Ctl icon="prev" title="Previous" onClick={() => player.prev()} />
-          <PlayButton s={s} />
-          <Ctl icon="next" title="Next" onClick={() => player.next()} />
+          <span class="bar-prev"><Ctl icon="skip-previous" title="Previous" disabled={empty} onClick={() => player.prev()} /></span>
+          <PlayButton s={s} disabled={empty && !s.loading} />
+          <Ctl icon="skip-next" title="Next" disabled={empty} onClick={() => player.next()} />
         </div>
         <div class="bar-end">
-          {isTizen ? null : <Volume />}
-          <Ctl icon="queue" title="Now playing" onClick={() => nav.push({ name: 'now' })} />
+          {isTizen || empty ? null : <Volume active />}
         </div>
       </div>
     </footer>

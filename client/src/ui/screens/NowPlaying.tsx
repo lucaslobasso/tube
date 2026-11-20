@@ -1,10 +1,9 @@
 import { useState } from 'preact/hooks'
 import type { Collection } from '../../api'
 import { artistNames } from '../../player'
-import { useApp, useKeys, ScreenFrame } from '../app'
-import { Art, Loader, TrackList, useAsync } from '../components'
-import { focused } from '../focus'
-import { Ctl, PlayButton, Progress, usePlayerState } from '../PlayerBar'
+import { useApp, ScreenFrame } from '../app'
+import { Art, Button, EmptyState, ErrorText, Icon, Loader, TrackList, useAsync } from '../components'
+import { Ctl, PlayButton, SeekBar, usePlayerState } from '../PlayerBar'
 
 type Tab = 'next' | 'album'
 
@@ -14,21 +13,14 @@ export function NowPlaying(props: { active: boolean }) {
   const t = s.index >= 0 ? s.tracks[s.index] : null
   const [tab, setTab] = useState<Tab>('next')
 
-  // Left and right on the progress bar seek.
-  useKeys((a) => {
-    const f = focused()
-    if (!f || f.getAttribute('data-fk') !== 'seek') return false
-    if (a === 'left') player.skipBy(-10)
-    else if (a === 'right') player.skipBy(10)
-    else return false
-    return true
-  }, props.active)
-
   if (!t) {
     return (
       <ScreenFrame active={props.active}>
-        <h1 class="page-title">Now playing</h1>
-        <p class="hint">Nothing is playing. Pick something from Home or Search.</p>
+        <h1 class="page-title">Playing</h1>
+        <EmptyState icon="music" title="Nothing playing yet" text="Pick a song, an album or an artist's radio. Station keeps the music going with a radio when the queue ends.">
+          <Button first onClick={() => nav.tab({ name: 'home' })}><Icon name="home" />Home</Button>
+          <Button onClick={() => nav.tab({ name: 'search' })}><Icon name="search" />Search</Button>
+        </EmptyState>
       </ScreenFrame>
     )
   }
@@ -36,6 +28,7 @@ export function NowPlaying(props: { active: boolean }) {
   const artist = t.artists.length && t.artists[0].id ? t.artists[0] : null
   const albumId = t.album && t.album.id ? t.album.id : ''
   const shown: Tab = tab === 'album' && albumId ? 'album' : 'next'
+  const repeatTitle = s.repeat === 'one' ? 'Repeat: this song' : s.repeat === 'off' ? 'Repeat: off' : 'Repeat: all'
 
   return (
     <ScreenFrame active={props.active} class="now" fixed>
@@ -48,22 +41,22 @@ export function NowPlaying(props: { active: boolean }) {
               ? <a class="link" data-f="" tabIndex={-1} onClick={() => nav.push({ name: 'artist', id: artist.id })}>{artistNames(t)}</a>
               : artistNames(t)}
             {albumId
-              ? <> • <a class="link" data-f="" tabIndex={-1} onClick={() => nav.push({ name: 'album', id: albumId })}>{t.album!.name}</a></>
+              ? <> · <a class="link" data-f="" tabIndex={-1} onClick={() => nav.push({ name: 'album', id: albumId })}>{t.album!.name}</a></>
               : null}
           </div>
-          {s.error ? <div class="error-text">{s.error}</div> : null}
-          <Progress focusable large />
+          {s.error ? <div class="now-error"><ErrorText text={s.error} /></div> : null}
+          <SeekBar active={props.active} />
           <div class="now-ctl">
             <Ctl icon="shuffle" title="Shuffle what's next" onClick={() => player.shuffle()} />
-            <Ctl icon="prev" title="Previous" onClick={() => player.prev()} />
+            <Ctl icon="skip-previous" title="Previous" onClick={() => player.prev()} />
             <PlayButton s={s} large first />
-            <Ctl icon="next" title="Next" onClick={() => player.next()} />
-            <Ctl icon="repeat" title={'Repeat: ' + s.repeat} on={s.repeat !== 'off'} badge={s.repeat === 'one' ? '1' : undefined} onClick={() => player.cycleRepeat()} />
+            <Ctl icon="skip-next" title="Next" onClick={() => player.next()} />
+            <Ctl icon={s.repeat === 'one' ? 'repeat-one' : 'repeat'} title={repeatTitle} on={s.repeat !== 'off'} onClick={() => player.cycleRepeat()} />
           </div>
         </div>
       </div>
       <section class="now-queue">
-        <div class="tabs">
+        <div class="tabs" role="tablist">
           <TabButton label="Up next" on={shown === 'next'} onClick={() => setTab('next')} />
           {albumId ? <TabButton label="Album" on={shown === 'album'} onClick={() => setTab('album')} /> : null}
         </div>
@@ -72,7 +65,7 @@ export function NowPlaying(props: { active: boolean }) {
             ? <AlbumTab key={albumId} id={albumId} currentId={t.id} currentTitle={t.title} />
             : s.tracks.length > s.index + 1
               ? <TrackList tracks={s.tracks.slice(s.index + 1)} showArt onPlay={(i) => player.jump(s.index + 1 + i)} />
-              : <p class="hint">The queue is empty. Station continues with a radio when it ends.</p>}
+              : <EmptyState icon="radio" title="The queue is empty" text="Station continues with a radio when this song ends." class="empty-compact" />}
         </div>
       </section>
     </ScreenFrame>
@@ -81,7 +74,15 @@ export function NowPlaying(props: { active: boolean }) {
 
 function TabButton(props: { label: string; on: boolean; onClick(): void }) {
   return (
-    <button type="button" class={'tab' + (props.on ? ' tab-on' : '')} data-f="" tabIndex={-1} onClick={props.onClick}>
+    <button
+      type="button"
+      class={'chip tab' + (props.on ? ' is-current' : '')}
+      data-f=""
+      tabIndex={-1}
+      role="tab"
+      aria-selected={props.on}
+      onClick={props.onClick}
+    >
       {props.label}
     </button>
   )

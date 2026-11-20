@@ -1,6 +1,6 @@
 import { shuffled } from '../../queue'
 import { useApp, ScreenFrame } from '../app'
-import { Art, Button, Icon, Loader, TrackList, useAsync } from '../components'
+import { Art, Button, EmptyState, Icon, Loader, TrackList, useAsync } from '../components'
 import { usePlayerState } from '../PlayerBar'
 
 /** An album or a playlist. */
@@ -30,20 +30,32 @@ export function CollectionScreen(props: { active: boolean; kind: 'album' | 'play
                     </span>
                   ))}
                 </div>
-                <div class="hero-sub">{c.subtitle}</div>
-                <div class="hero-actions">
-                  <Button primary first onClick={() => player.play(c.tracks, 0)}><Icon name="play" />Play</Button>
-                  <Button onClick={() => player.play(shuffled(c.tracks), 0)}><Icon name="shuffle" />Shuffle</Button>
-                </div>
+                <div class="hero-sub hero-meta">{c.subtitle}</div>
+                {c.tracks.length ? (
+                  <div class="actions hero-actions">
+                    <Button primary first onClick={() => player.play(c.tracks, 0)}><Icon name="play" />Play</Button>
+                    <Button onClick={() => player.play(shuffled(c.tracks), 0)}><Icon name="shuffle" />Shuffle</Button>
+                  </div>
+                ) : null}
               </div>
             </header>
-            <TrackList
-              tracks={c.tracks}
-              showArt={c.kind === 'playlist'}
-              showAlbum={c.kind === 'playlist'}
-              currentId={current ? current.id : undefined}
-              onPlay={(i) => player.play(c.tracks, i)}
-            />
+            {c.tracks.length ? (
+              <TrackList
+                tracks={c.tracks}
+                showArt={c.kind === 'playlist'}
+                showAlbum={c.kind === 'playlist'}
+                currentId={current ? current.id : undefined}
+                onPlay={(i) => player.play(c.tracks, i)}
+              />
+            ) : (
+              <EmptyState
+                icon="music"
+                title={c.kind === 'album' ? 'No playable songs' : 'This playlist is empty'}
+                text={c.kind === 'album' ? 'YouTube Music lists no tracks for this album.' : 'There is nothing in it yet, or its songs are not available.'}
+              >
+                <Button first onClick={() => nav.back()}><Icon name="chevron-left" />Go back</Button>
+              </EmptyState>
+            )}
           </>
         )}
       </Loader>

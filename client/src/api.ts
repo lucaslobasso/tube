@@ -1,4 +1,4 @@
-// Talks to the Tunebox server. Types mirror server/Tunebox.Server/Models.cs.
+// Talks to the Station server. Types mirror server/Station.Server/Models.cs.
 
 export interface Ref {
   id: string
@@ -92,7 +92,7 @@ export class Api {
         () => { throw new Error('Server error ' + res.status) },
       )
     }, () => {
-      throw new Error('Cannot reach the Tunebox server at ' + this.base)
+      throw new Error('Cannot reach the Station server at ' + this.base)
     })
   }
 

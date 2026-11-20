@@ -164,7 +164,7 @@ function Rail(props: { current: string }) {
   )
   return (
     <nav class="rail">
-      <div class="brand"><span class="brand-dot" />Tunebox</div>
+      <div class="brand"><span class="brand-dot" />Station</div>
       {item('home', 'Home', 'home')}
       {item('search', 'Search', 'search')}
       {item('now', 'Now playing', 'queue')}
@@ -202,7 +202,7 @@ function Main(props: { server: string; setServer(url: string | null): void }) {
         // Opening the same page again (e.g. Now playing twice) does nothing.
         if (top.name === route.name && (top as { id?: string }).id === (route as { id?: string }).id) return
         apply(s.concat([entry(route)]))
-        if (useHistory) history.pushState({ tunebox: true }, '')
+        if (useHistory) history.pushState({ station: true }, '')
       },
       tab(route: Route) {
         const s = stackRef.current
@@ -291,7 +291,7 @@ function Main(props: { server: string; setServer(url: string | null): void }) {
   )
 }
 
-/** First run on a TV (or when the server moved): ask where the Tunebox server is. */
+/** First run on a TV (or when the server moved): ask where the Station server is. */
 function Connect(props: { initial: string; onDone(url: string): void }) {
   const [value, setValue] = useState(props.initial)
   const [status, setStatus] = useState('')
@@ -307,12 +307,12 @@ function Connect(props: { initial: string; onDone(url: string): void }) {
   const tryConnect = () => {
     const url = normalizeServer(value)
     if (!url) {
-      setStatus('Type the address of the computer running the Tunebox server.')
+      setStatus('Type the address of the computer running the Station server.')
       return
     }
     setStatus('Connecting to ' + url + '...')
     new Api(url).info().then((info) => {
-      if (info.name !== 'tunebox') throw new Error('That is not a Tunebox server.')
+      if (info.name !== 'station' && info.name !== 'tunebox' /* old name */) throw new Error('That is not a Station server.')
       props.onDone(url)
     }, (e: Error) => setStatus(e.message))
   }
@@ -320,8 +320,8 @@ function Connect(props: { initial: string; onDone(url: string): void }) {
   return (
     <div class="connect" ref={wrap}>
       <div class="connect-box">
-        <h1><span class="brand-dot" />Tunebox</h1>
-        <p>Where is your Tunebox server? Use the IP address of the computer running it, for example <b>192.168.1.20</b>. The port defaults to 7336.</p>
+        <h1><span class="brand-dot" />Station</h1>
+        <p>Where is your Station server? Use the IP address of the computer running it, for example <b>192.168.1.20</b>. The port defaults to 7336.</p>
         <TextField value={value} onInput={setValue} onSubmit={tryConnect} placeholder="192.168.1.20" first autoFocus />
         <Button onClick={tryConnect} primary>Connect</Button>
         <p class="connect-status">{status}</p>

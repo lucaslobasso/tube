@@ -14,9 +14,13 @@ public sealed class MainForm : Form
 {
     public const string WindowTitle = "Station";
 
+    // transit-ui tokens (client/src/ui/transit/src/tokens.css): --bg, --text, --muted, --accent, --on-accent.
+    static readonly Color Bg = Color.FromArgb(0x0e, 0x10, 0x15);
+    const string BgCss = "#0e1015", TextCss = "#ecebe8", MutedCss = "#8b919d", AccentCss = "#ff5a52", OnAccentCss = "#1a0605";
+
     readonly Settings settings;
     readonly ServerHost server;
-    readonly WebView2 web = new() { Dock = DockStyle.Fill, DefaultBackgroundColor = Color.FromArgb(15, 15, 15) };
+    readonly WebView2 web = new() { Dock = DockStyle.Fill, DefaultBackgroundColor = Bg };
     readonly NotifyIcon tray;
     readonly ToolStripMenuItem playItem;
     bool quitting;
@@ -26,7 +30,7 @@ public sealed class MainForm : Form
         this.settings = settings;
         this.server = server;
         Text = WindowTitle;
-        BackColor = Color.FromArgb(15, 15, 15);
+        BackColor = Bg;
         MinimumSize = new Size(640, 480);
         using (var s = typeof(MainForm).Assembly.GetManifestResourceStream("station.ico"))
             if (s is not null) Icon = new Icon(s);
@@ -41,10 +45,17 @@ public sealed class MainForm : Form
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add(new ToolStripMenuItem("Show Station", null, (_, _) => ShowFromTray()));
         menu.Items.Add(new ToolStripMenuItem("Quit", null, (_, _) => Quit()));
-        tray = new NotifyIcon { Icon = Icon, Text = WindowTitle, Visible = true, ContextMenuStrip = menu };
+        tray = new NotifyIcon { Icon = TrayIcon() ?? Icon, Text = WindowTitle, Visible = true, ContextMenuStrip = menu };
         tray.MouseClick += (_, e) => { if (e.Button == MouseButtons.Left) ShowFromTray(); };
 
         Load += async (_, _) => await Start();
+    }
+
+    /// <summary>The tray glyph (tray.ico from transit-ui: 16/20/24/32 px), at the size the shell asks for.</summary>
+    static Icon? TrayIcon()
+    {
+        using var s = typeof(MainForm).Assembly.GetManifestResourceStream("tray.ico");
+        return s is null ? null : new Icon(s, SystemInformation.SmallIconSize);
     }
 
     async Task Start()
@@ -152,9 +163,9 @@ public sealed class MainForm : Form
             ? ""
             : $"<pre>{WebUtility.HtmlEncode(detail)}</pre><button onclick=\"chrome.webview.postMessage('retry')\">Retry</button>";
         return "<!doctype html><html><head><meta charset=utf-8><style>"
-            + "body{margin:0;height:100vh;display:flex;align-items:center;justify-content:center;background:#0f0f0f;color:#f1f1f1;font:15px 'Segoe UI',sans-serif}"
-            + "div{max-width:640px;padding:24px}h1{font-size:22px;margin:0 0 12px}pre{white-space:pre-wrap;color:#aaa;font:13px Consolas,monospace;max-height:50vh;overflow:auto}"
-            + "button{margin-top:12px;padding:8px 20px;border:0;border-radius:18px;background:#f1f1f1;color:#000;font:600 14px 'Segoe UI';cursor:pointer}"
+            + $"body{{margin:0;height:100vh;display:flex;align-items:center;justify-content:center;background:{BgCss};color:{TextCss};font:15px 'Segoe UI',sans-serif}}"
+            + $"div{{max-width:640px;padding:24px}}h1{{font-size:22px;margin:0 0 12px}}pre{{white-space:pre-wrap;color:{MutedCss};font:13px Consolas,monospace;max-height:50vh;overflow:auto}}"
+            + $"button{{margin-top:12px;padding:8px 20px;border:0;border-radius:18px;background:{AccentCss};color:{OnAccentCss};font:600 14px 'Segoe UI';cursor:pointer}}"
             + $"</style></head><body><div><h1>{WebUtility.HtmlEncode(title)}</h1>{body}</div></body></html>";
     }
 }

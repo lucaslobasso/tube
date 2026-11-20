@@ -1,7 +1,7 @@
 using System.Net;
 using System.Text.RegularExpressions;
 using Microsoft.Extensions.FileProviders;
-using Tunebox.Server;
+using Station.Server;
 
 var builder = WebApplication.CreateSlimBuilder(args);
 var opts = Options.From(builder.Configuration);
@@ -10,7 +10,7 @@ var opts = Options.From(builder.Configuration);
 // IPv4-only made every "localhost" caller on Windows wait ~2 s for the IPv6 attempt to fail.
 builder.WebHost.UseUrls($"http://*:{opts.Port}");
 builder.Logging.SetMinimumLevel(LogLevel.Warning);
-builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.TypeInfoResolverChain.Insert(0, TuneJson.Default));
+builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.TypeInfoResolverChain.Insert(0, StationJson.Default));
 builder.Services.AddCors();
 builder.Services.AddSingleton(opts);
 builder.Services.AddSingleton(new Music(
@@ -31,7 +31,7 @@ builder.Services.AddSingleton(new MediaClient(new HttpClient(new SocketsHttpHand
 var app = builder.Build();
 
 var webFound = Directory.Exists(opts.WebDir);
-Console.WriteLine($"Tunebox server {Options.Version} on port {opts.Port}");
+Console.WriteLine($"Station server {Options.Version} on port {opts.Port}");
 Console.WriteLine($"  web client: {(webFound ? opts.WebDir : "not found (API only)")}");
 // Checked in the background: a cold yt-dlp start can take seconds, and the server should answer at once.
 string? ytdlpVersion = null;
@@ -40,7 +40,7 @@ else _ = Resolver.Version(opts.YtDlp).ContinueWith(t =>
 {
     ytdlpVersion = t.Result;
     Console.WriteLine(ytdlpVersion is null
-        ? $"  WARNING: yt-dlp not found (\"{opts.YtDlp}\"). Browsing works, playback will not. Install yt-dlp or set TUNEBOX_YTDLP."
+        ? $"  WARNING: yt-dlp not found (\"{opts.YtDlp}\"). Browsing works, playback will not. Install yt-dlp or set STATION_YTDLP."
         : $"  yt-dlp {ytdlpVersion}");
 }, TaskScheduler.Default);
 
@@ -65,14 +65,14 @@ if (webFound)
 
 var api = app.MapGroup("/api");
 
-static IResult Bad(string why) => Results.Json(new ErrorResponse(why), TuneJson.Default.ErrorResponse, statusCode: 400);
-static IResult Upstream(string why) => Results.Json(new ErrorResponse(why), TuneJson.Default.ErrorResponse, statusCode: 502);
+static IResult Bad(string why) => Results.Json(new ErrorResponse(why), StationJson.Default.ErrorResponse, statusCode: 400);
+static IResult Upstream(string why) => Results.Json(new ErrorResponse(why), StationJson.Default.ErrorResponse, statusCode: 502);
 
 // Every handler goes through here, so a YouTube hiccup becomes a clean 502, never a crash page.
 static async Task<IResult> Guard(Func<Task<IResult>> f)
 {
     try { return await f(); }
-    catch (UpstreamException e) when (e.Message == "not found") { return Results.Json(new ErrorResponse("not found"), TuneJson.Default.ErrorResponse, statusCode: 404); }
+    catch (UpstreamException e) when (e.Message == "not found") { return Results.Json(new ErrorResponse("not found"), StationJson.Default.ErrorResponse, statusCode: 404); }
     catch (UpstreamException e) { return Upstream(e.Message); }
     catch (ResolveException e) { return Upstream(e.Message); }
     catch (HttpRequestException e) { return Upstream("YouTube unreachable: " + e.Message); }
@@ -83,35 +83,35 @@ api.MapGet("/info", async Task<IResult> (HttpContext ctx) =>
 {
     var remote = ctx.RequestServices.GetService<RemoteResolver>();
     var extractor = remote is not null ? await remote.Extractor(ctx.RequestAborted) : ytdlpVersion is not null;
-    return Results.Json(new InfoResponse("tunebox", Options.Version, extractor), TuneJson.Default.InfoResponse);
+    return Results.Json(new InfoResponse("station", Options.Version, extractor), StationJson.Default.InfoResponse);
 });
 
-api.MapGet("/home", (Music m) => Guard(async () => Results.Json(await m.Home(), TuneJson.Default.HomeResult)));
+api.MapGet("/home", (Music m) => Guard(async () => Results.Json(await m.Home(), StationJson.Default.HomeResult)));
 
 api.MapGet("/search", (Music m, string? q) => Guard(async () =>
 {
     q = q?.Trim();
     if (string.IsNullOrEmpty(q) || q.Length > 200) return Bad("q must be 1-200 characters");
-    return Results.Json(await m.Search(q), TuneJson.Default.SearchResult);
+    return Results.Json(await m.Search(q), StationJson.Default.SearchResult);
 }));
 
 api.MapGet("/album/{id}", (Music m, string id) => Guard(async () =>
 {
     if (!Ids.Browse(id) || !id.StartsWith("MPREb", StringComparison.Ordinal)) return Bad("invalid album id");
-    return Results.Json(await m.Collection(id), TuneJson.Default.Collection);
+    return Results.Json(await m.Collection(id), StationJson.Default.Collection);
 }));
 
 api.MapGet("/playlist/{id}", (Music m, string id) => Guard(async () =>
 {
     if (!Ids.Browse(id)) return Bad("invalid playlist id");
     var browseId = id.StartsWith("VL", StringComparison.Ordinal) ? id : "VL" + id;
-    return Results.Json(await m.Collection(browseId), TuneJson.Default.Collection);
+    return Results.Json(await m.Collection(browseId), StationJson.Default.Collection);
 }));
 
 api.MapGet("/artist/{id}", (Music m, string id) => Guard(async () =>
 {
     if (!Ids.Browse(id)) return Bad("invalid artist id");
-    return Results.Json(await m.Artist(id), TuneJson.Default.ArtistPage);
+    return Results.Json(await m.Artist(id), StationJson.Default.ArtistPage);
 }));
 
 api.MapGet("/radio", (Music m, string? id, string? list, string? cont) => Guard(async () =>
@@ -120,7 +120,7 @@ api.MapGet("/radio", (Music m, string? id, string? list, string? cont) => Guard(
     if (id is not null && !Ids.Video(id)) return Bad("invalid id");
     if (list is not null && !Ids.Browse(list)) return Bad("invalid list");
     if (cont is not null && !Ids.Continuation(cont)) return Bad("invalid cont");
-    return Results.Json(await m.Radio(id, list, cont), TuneJson.Default.RadioResult);
+    return Results.Json(await m.Radio(id, list, cont), StationJson.Default.RadioResult);
 }));
 
 api.MapGet("/img", (HttpContext ctx, Images images, string? u) => Guard(async () =>
@@ -157,13 +157,13 @@ api.MapMethods("/stream/{id}", ["GET", "HEAD"], async (HttpContext ctx, MediaCli
     catch (Exception) when (ctx.RequestAborted.IsCancellationRequested) { /* the player moved on */ }
 });
 
-app.MapFallback("/api/{**rest}", () => Results.Json(new ErrorResponse("not found"), TuneJson.Default.ErrorResponse, statusCode: 404));
+app.MapFallback("/api/{**rest}", () => Results.Json(new ErrorResponse("not found"), StationJson.Default.ErrorResponse, statusCode: 404));
 
 var index = Path.Combine(opts.WebDir, "index.html");
 app.MapFallback((HttpContext http) =>
 {
     if (!HttpMethods.IsGet(http.Request.Method)) return Results.NotFound();
-    if (!File.Exists(index)) return Results.Text("Tunebox server is running. No web client was found (TUNEBOX_WEB).\n");
+    if (!File.Exists(index)) return Results.Text("Station server is running. No web client was found (STATION_WEB).\n");
     http.Response.Headers.CacheControl = "no-cache";
     return Results.File(index, "text/html");
 });

@@ -1,4 +1,4 @@
-// Packages dist-tizen/app into a signed dist-tizen/Tunebox.wgt and optionally installs/runs it on a TV.
+// Packages dist-tizen/app into a signed dist-tizen/Station.wgt and optionally installs/runs it on a TV.
 // Usage: node shells/tizen/package.mjs [--profile <name>] [--install <tv-ip>] [--run]
 // The signing profile can also come from the TIZEN_PROFILE env var.
 import { spawnSync } from 'node:child_process'
@@ -11,8 +11,8 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..')
 const distDir = join(root, 'dist-tizen')
 const appDir = join(distDir, 'app')
 const pkgDir = join(distDir, 'pkg')
-const wgtPath = join(distDir, 'Tunebox.wgt')
-const APP_ID = 'TuneboxTv.Tunebox'
+const wgtPath = join(distDir, 'Station.wgt')
+const APP_ID = 'StationTv1.Station'
 const isWin = process.platform === 'win32'
 
 function die(msg) {
@@ -167,6 +167,6 @@ if (match[1] !== 'device') {
 }
 const target = match[0]
 
-mustRun(tizen, ['install', '-n', 'Tunebox.wgt', '-t', target, '--', distDir], 'tizen install')
+mustRun(tizen, ['install', '-n', 'Station.wgt', '-t', target, '--', distDir], 'tizen install')
 if (run) mustRun(tizen, ['run', '-p', APP_ID, '-t', target], 'tizen run')
 console.log('Done.')

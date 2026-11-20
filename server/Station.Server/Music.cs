@@ -2,7 +2,7 @@ using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
 
-namespace Tunebox.Server;
+namespace Station.Server;
 
 /// <summary>Thrown when YouTube answers with an error or something we cannot read.</summary>
 public sealed class UpstreamException(string message) : Exception(message);

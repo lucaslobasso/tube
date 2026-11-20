@@ -9,12 +9,12 @@
     <InvariantGlobalization>true</InvariantGlobalization>
     <JsonSerializerIsReflectionEnabledByDefault>false</JsonSerializerIsReflectionEnabledByDefault>
     <StripSymbols>true</StripSymbols>
-    <AssemblyName>tunebox-server</AssemblyName>
-    <RootNamespace>Tunebox.Server</RootNamespace>
+    <AssemblyName>station-server</AssemblyName>
+    <RootNamespace>Station.Server</RootNamespace>
   </PropertyGroup>
 
   <ItemGroup>
-    <InternalsVisibleTo Include="Tunebox.Server.Tests" />
+    <InternalsVisibleTo Include="Station.Server.Tests" />
   </ItemGroup>
 
 </Project>

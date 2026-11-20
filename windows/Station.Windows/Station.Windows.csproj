@@ -7,12 +7,12 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
-    <AssemblyName>Tunebox</AssemblyName>
-    <RootNamespace>Tunebox.Windows</RootNamespace>
-    <ApplicationIcon>tunebox.ico</ApplicationIcon>
+    <AssemblyName>Station</AssemblyName>
+    <RootNamespace>Station.Windows</RootNamespace>
+    <ApplicationIcon>station.ico</ApplicationIcon>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
     <Version>0.1.0</Version>
-    <Product>Tunebox</Product>
+    <Product>Station</Product>
     <Company>Lucas Lobasso</Company>
     <!-- Framework-dependent single file: a ~1 MB exe on top of the .NET Desktop Runtime. -->
     <SelfContained>false</SelfContained>
@@ -26,7 +26,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <EmbeddedResource Include="tunebox.ico" LogicalName="tunebox.ico" />
+    <EmbeddedResource Include="station.ico" LogicalName="station.ico" />
   </ItemGroup>
 
   <ItemGroup>

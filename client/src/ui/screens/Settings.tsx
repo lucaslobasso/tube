@@ -41,9 +41,9 @@ export function Settings(props: { active: boolean }) {
             <p class="hint">{status}</p>
           </>
         ) : (
-          <p class="hint">The Windows app's server is set in tunebox.json next to Tunebox.exe.</p>
+          <p class="hint">The Windows app's server is set in station.json next to Station.exe.</p>
         )}
-        <p class="hint">Tunebox {VERSION}</p>
+        <p class="hint">Station {VERSION}</p>
       </section>
     </ScreenFrame>
   )

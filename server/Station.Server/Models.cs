@@ -1,6 +1,6 @@
 using System.Text.Json.Serialization;
 
-namespace Tunebox.Server;
+namespace Station.Server;
 
 // Neutral types the clients see. Nothing YouTube-specific leaks past the parsers.
 
@@ -39,4 +39,4 @@ public sealed record ErrorResponse(string Error);
 [JsonSerializable(typeof(RadioResult))]
 [JsonSerializable(typeof(InfoResponse))]
 [JsonSerializable(typeof(ErrorResponse))]
-public partial class TuneJson : JsonSerializerContext;
+public partial class StationJson : JsonSerializerContext;

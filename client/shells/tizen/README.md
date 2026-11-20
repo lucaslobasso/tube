@@ -1,6 +1,6 @@
-# Tunebox for Samsung Tizen TV
+# Station for Samsung Tizen TV
 
-This folder wraps the Tunebox web client as a Tizen TV app. One `.wgt` runs on Tizen 5.0 (2019 TVs, Chromium 63) and 5.5 (2020 TVs). The client code is the same as on the web; only the packaging lives here.
+This folder wraps the Station web client as a Tizen TV app. One `.wgt` runs on Tizen 5.0 (2019 TVs, Chromium 63) and 5.5 (2020 TVs). The client code is the same as on the web; only the packaging lives here.
 
 Files:
 
@@ -8,7 +8,7 @@ Files:
 - `index.html`: the page the TV loads. It uses classic scripts because the app runs from `file://`.
 - `icon.png`: the app icon. Regenerate it with `node shells/tizen/make-icon.mjs`.
 - `assemble.mjs`: collects the built files into `dist-tizen/app/` and checks them for APIs that Tizen 5.0 (Chromium 63) lacks.
-- `package.mjs`: signs the app into `dist-tizen/Tunebox.wgt` and can install and run it on a TV.
+- `package.mjs`: signs the app into `dist-tizen/Station.wgt` and can install and run it on a TV.
 
 ## One-time setup
 
@@ -37,15 +37,15 @@ npm run package:tizen -- --profile MyProfile --install 192.168.1.50 --run
 ```
 
 - `--profile` is the Certificate Manager profile name. You can set `TIZEN_PROFILE` instead.
-- `--install <tv-ip>` connects with `sdb`, then installs `Tunebox.wgt` on that TV.
+- `--install <tv-ip>` connects with `sdb`, then installs `Station.wgt` on that TV.
 - `--run` starts the app after the install.
-- Without `--install`, you just get `dist-tizen/Tunebox.wgt`.
+- Without `--install`, you just get `dist-tizen/Station.wgt`.
 
 Run it once per TV (5.0 and 5.5 take the same `.wgt`).
 
 ## First start on the TV
 
-The app asks for the Tunebox server's address. Type the IP of the computer running it (for example `192.168.1.20`); the port defaults to 7336. The address is remembered. Change it later in Settings.
+The app asks for the Station server's address. Type the IP of the computer running it (for example `192.168.1.20`); the port defaults to 7336. The address is remembered. Change it later in Settings.
 
 ## Remote
 

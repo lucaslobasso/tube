@@ -1,11 +1,11 @@
 using System.Diagnostics;
 
-namespace Tunebox.Windows;
+namespace Station.Windows;
 
 /// <summary>
-/// Starts the bundled tunebox-server.exe (server\ next to Tunebox.exe) when no other server is
-/// configured, and stops it when the app exits. If a Tunebox server already answers on the port
-/// (started by hand, or a second Tunebox window), that one is used instead.
+/// Starts the bundled station-server.exe (server\ next to Station.exe) when no other server is
+/// configured, and stops it when the app exits. If a Station server already answers on the port
+/// (started by hand, or a second Station window), that one is used instead.
 /// </summary>
 public sealed class ServerHost : IDisposable
 {
@@ -24,7 +24,8 @@ public sealed class ServerHost : IDisposable
         try
         {
             var body = await Http.GetStringAsync(url + "/api/info");
-            return body.Contains("\"tunebox\"", StringComparison.Ordinal);
+            // "tunebox" is the former name, so an older server still counts.
+            return body.Contains("\"station\"", StringComparison.Ordinal) || body.Contains("\"tunebox\"", StringComparison.Ordinal);
         }
         catch { return false; }
     }
@@ -33,9 +34,9 @@ public sealed class ServerHost : IDisposable
     public async Task<string?> Ensure()
     {
         if (await Answers(Url)) return null;
-        if (settings.Server.Length > 0) return $"The Tunebox server at {Url} does not answer.";
+        if (settings.Server.Length > 0) return $"The Station server at {Url} does not answer.";
 
-        var exe = Path.Combine(Settings.Dir, "server", "tunebox-server.exe");
+        var exe = Path.Combine(Settings.Dir, "server", "station-server.exe");
         if (!File.Exists(exe)) return $"The bundled server is missing ({exe}).";
 
         if (process is null || process.HasExited)
@@ -48,10 +49,10 @@ public sealed class ServerHost : IDisposable
                 RedirectStandardError = true,
                 WorkingDirectory = Path.GetDirectoryName(exe)!,
             };
-            psi.Environment["TUNEBOX_PORT"] = settings.Port.ToString();
-            psi.Environment["TUNEBOX_WEB"] = Path.Combine(Settings.Dir, "web");
+            psi.Environment["STATION_PORT"] = settings.Port.ToString();
+            psi.Environment["STATION_WEB"] = Path.Combine(Settings.Dir, "web");
             var ytdlp = settings.YtDlp.Length > 0 ? settings.YtDlp : Path.Combine(Settings.Dir, "yt-dlp.exe");
-            if (settings.YtDlp.Length > 0 || File.Exists(ytdlp)) psi.Environment["TUNEBOX_YTDLP"] = ytdlp;
+            if (settings.YtDlp.Length > 0 || File.Exists(ytdlp)) psi.Environment["STATION_YTDLP"] = ytdlp;
             try
             {
                 process = Process.Start(psi);

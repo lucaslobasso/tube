@@ -72,7 +72,7 @@ export function NowPlaying(props: { active: boolean }) {
             ? <AlbumTab key={albumId} id={albumId} currentId={t.id} currentTitle={t.title} />
             : s.tracks.length > s.index + 1
               ? <TrackList tracks={s.tracks.slice(s.index + 1)} showArt onPlay={(i) => player.jump(s.index + 1 + i)} />
-              : <p class="hint">The queue is empty. Tunebox continues with a radio when it ends.</p>}
+              : <p class="hint">The queue is empty. Station continues with a radio when it ends.</p>}
         </div>
       </section>
     </ScreenFrame>

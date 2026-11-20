@@ -1,4 +1,4 @@
-/* Tunebox. Sized in rem, with rem tied to the viewport width, so one layout fits a 1080p TV and a
+/* Station. Sized in rem, with rem tied to the viewport width, so one layout fits a 1080p TV and a
    desktop window. Chromium 63 (Tizen 5.0) rules: no flex gap, inset, clamp, aspect-ratio, :is,
    :focus-visible. Animate only transform and opacity. */
 

@@ -1,4 +1,4 @@
-namespace Tunebox.Server;
+namespace Station.Server;
 
 public sealed record Image(byte[] Bytes, string ContentType);
 

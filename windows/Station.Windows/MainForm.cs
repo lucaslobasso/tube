@@ -3,16 +3,16 @@ using System.Text.Json;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
 
-namespace Tunebox.Windows;
+namespace Station.Windows;
 
 /// <summary>
-/// The window: a WebView2 showing the Tunebox web client served by the Tunebox server, and a
+/// The window: a WebView2 showing the Station web client served by the Station server, and a
 /// tray icon with playback controls. Media keys and the Windows media overlay come from the
 /// page's Media Session, which WebView2 forwards to Windows.
 /// </summary>
 public sealed class MainForm : Form
 {
-    public const string WindowTitle = "Tunebox";
+    public const string WindowTitle = "Station";
 
     readonly Settings settings;
     readonly ServerHost server;
@@ -28,7 +28,7 @@ public sealed class MainForm : Form
         Text = WindowTitle;
         BackColor = Color.FromArgb(15, 15, 15);
         MinimumSize = new Size(640, 480);
-        using (var s = typeof(MainForm).Assembly.GetManifestResourceStream("tunebox.ico"))
+        using (var s = typeof(MainForm).Assembly.GetManifestResourceStream("station.ico"))
             if (s is not null) Icon = new Icon(s);
         RestorePlacement();
         Controls.Add(web);
@@ -39,7 +39,7 @@ public sealed class MainForm : Form
         menu.Items.Add(new ToolStripMenuItem("Next", null, (_, _) => Send("next")));
         menu.Items.Add(new ToolStripMenuItem("Previous", null, (_, _) => Send("prev")));
         menu.Items.Add(new ToolStripSeparator());
-        menu.Items.Add(new ToolStripMenuItem("Show Tunebox", null, (_, _) => ShowFromTray()));
+        menu.Items.Add(new ToolStripMenuItem("Show Station", null, (_, _) => ShowFromTray()));
         menu.Items.Add(new ToolStripMenuItem("Quit", null, (_, _) => Quit()));
         tray = new NotifyIcon { Icon = Icon, Text = WindowTitle, Visible = true, ContextMenuStrip = menu };
         tray.MouseClick += (_, e) => { if (e.Button == MouseButtons.Left) ShowFromTray(); };
@@ -63,10 +63,10 @@ public sealed class MainForm : Form
 
     async Task Connect()
     {
-        web.CoreWebView2.NavigateToString(Page("Starting Tunebox...", null));
+        web.CoreWebView2.NavigateToString(Page("Starting Station...", null));
         var error = await server.Ensure();
         if (error is null) web.CoreWebView2.Navigate(server.Url + "/");
-        else web.CoreWebView2.NavigateToString(Page("Tunebox could not reach its server", error));
+        else web.CoreWebView2.NavigateToString(Page("Station could not reach its server", error));
     }
 
     void OnMessage(object? sender, CoreWebView2WebMessageReceivedEventArgs e)

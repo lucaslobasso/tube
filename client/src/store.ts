@@ -1,6 +1,27 @@
 // Small persistent settings. localStorage can throw (private mode, quota); never let that break the app.
 
-const KEY = 'tunebox:'
+const KEY = 'station:'
+const OLD_KEY = 'tunebox:' // the app's former name
+
+/** One-time: copy tunebox:* to station:* (when absent) and drop the old keys. */
+export function migrateOldKeys(): void {
+  try {
+    const old: string[] = []
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i)
+      if (k && k.indexOf(OLD_KEY) === 0) old.push(k)
+    }
+    for (const k of old) {
+      const nk = KEY + k.slice(OLD_KEY.length)
+      if (localStorage.getItem(nk) === null) localStorage.setItem(nk, localStorage.getItem(k) as string)
+      localStorage.removeItem(k)
+    }
+  } catch (e) {
+    // not fatal
+  }
+}
+
+migrateOldKeys()
 
 function read(name: string): string | null {
   try {

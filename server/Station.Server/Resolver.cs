@@ -1,7 +1,7 @@
 using System.Diagnostics;
 using System.Globalization;
 
-namespace Tunebox.Server;
+namespace Station.Server;
 
 public sealed record AudioSource(string Url, string MimeType, DateTimeOffset Expires);
 
@@ -73,7 +73,7 @@ public sealed class Resolver(Options opts) : IResolver
             try { p = Process.Start(psi) ?? throw new ResolveException("could not start yt-dlp"); }
             catch (System.ComponentModel.Win32Exception)
             {
-                throw new ResolveException($"yt-dlp was not found (\"{opts.YtDlp}\"). Install it or set TUNEBOX_YTDLP.");
+                throw new ResolveException($"yt-dlp was not found (\"{opts.YtDlp}\"). Install it or set STATION_YTDLP.");
             }
             using (p)
             {

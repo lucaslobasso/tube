@@ -13,7 +13,7 @@ export default defineConfig({
     lib: {
       entry: 'src/main.tsx',
       formats: ['iife'],
-      name: 'Tunebox',
+      name: 'Station',
       fileName: () => 'app.js',
       cssFileName: 'app',
     },

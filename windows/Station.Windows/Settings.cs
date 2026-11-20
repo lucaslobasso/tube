@@ -1,20 +1,20 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
-namespace Tunebox.Windows;
+namespace Station.Windows;
 
 /// <summary>
-/// tunebox.json next to Tunebox.exe. Every field is optional.
+/// station.json next to Station.exe. Every field is optional.
 /// </summary>
 public sealed class Settings
 {
-    /// <summary>A Tunebox server elsewhere (e.g. "http://192.168.1.20:7336"). Empty: start the bundled one.</summary>
+    /// <summary>A Station server elsewhere (e.g. "http://192.168.1.20:7336"). Empty: start the bundled one.</summary>
     public string Server { get; set; } = "";
 
     /// <summary>Port of the bundled server.</summary>
     public int Port { get; set; } = 7336;
 
-    /// <summary>Path to yt-dlp for the bundled server. Empty: yt-dlp.exe next to Tunebox.exe, else PATH.</summary>
+    /// <summary>Path to yt-dlp for the bundled server. Empty: yt-dlp.exe next to Station.exe, else PATH.</summary>
     public string YtDlp { get; set; } = "";
 
     /// <summary>Closing the window hides it to the tray and the music keeps playing.</summary>
@@ -24,7 +24,13 @@ public sealed class Settings
 
     public static Settings Load()
     {
-        var path = Path.Combine(Dir, "tunebox.json");
+        var path = Path.Combine(Dir, "station.json");
+        // The app used to be called Tunebox: adopt its settings file (rename; read in place if that fails).
+        var old = Path.Combine(Dir, "tunebox.json");
+        if (!File.Exists(path) && File.Exists(old))
+        {
+            try { File.Move(old, path); } catch { path = old; }
+        }
         try
         {
             if (File.Exists(path))
@@ -32,7 +38,7 @@ public sealed class Settings
         }
         catch (JsonException e)
         {
-            MessageBox.Show($"tunebox.json could not be read, using defaults.\n\n{e.Message}", "Tunebox", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            MessageBox.Show($"station.json could not be read, using defaults.\n\n{e.Message}", "Station", MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
         return new Settings();
     }

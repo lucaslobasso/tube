@@ -50,7 +50,7 @@ jobs:
           for i in $(seq 1 90); do curl -sf localhost:7336/api/info && break; sleep 2; done
           echo
           docker logs tb
-          curl -sf localhost:7336/api/info | grep -q '"extractor":true' || { echo "yt-dlp not found in the image"; exit 1; }
+          # No sidecar in this smoke test, so extractor is false; audio is covered by the compose setup.
           curl -sf localhost:7336/ | grep -q '<div id="app">' || { echo "web client not served"; exit 1; }
           curl -sf "localhost:7336/api/search?q=daft%20punk" | python3 -c "import json,sys; r=json.load(sys.stdin); n=len(r['songs']); print('search songs:', n); sys.exit(0 if n else 1)"
           curl -sf localhost:7336/api/home | python3 -c "import json,sys; print('home shelves:', len(json.load(sys.stdin)['shelves']))"

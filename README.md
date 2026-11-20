@@ -26,13 +26,13 @@ The apps never talk to YouTube directly. The server does the YouTube work: it re
 
 ### Server in Docker (recommended for the TV)
 
-The server runs on its own, restarts with Docker, and the image carries yt-dlp (updated on every start) and Deno, which yt-dlp uses for YouTube's player checks.
+The compose file runs two containers: the Tunebox server (a slim image with no yt-dlp) and the shared [yt-resolver](https://github.com/lucaslobasso/yt-resolver) sidecar, which carries yt-dlp (updated on every start), Deno and ffmpeg and does the audio work. Clone yt-resolver next to this repo (or set `YT_RESOLVER_REPO` to its folder); compose builds it from there. If you already run yt-resolver for Reel, remove the `yt-resolver` service and `depends_on` from the compose file and set `TUNEBOX_RESOLVER_URL` to that instance.
 
 ```
 docker compose -f docker/compose.yaml up -d --build
 ```
 
-Then point the TV app at this machine's IP, and in the Windows app set `"server": "http://localhost:7336"` in `tunebox.json` so it uses the container instead of its bundled server. When playback breaks after a YouTube change, `docker restart tunebox` updates yt-dlp. Settings go in `docker/compose.yaml` (or a `.env` next to it): `TUNEBOX_REGION`, `TUNEBOX_LANG`, `TUNEBOX_PORT`, `TUNEBOX_UPDATE_YTDLP`.
+Then point the TV app at this machine's IP, and in the Windows app set `"server": "http://localhost:7336"` in `tunebox.json` so it uses the container instead of its bundled server. When playback breaks after a YouTube change, `docker restart yt-resolver` updates yt-dlp. Settings go in `docker/compose.yaml` (or a `.env` next to it): `TUNEBOX_REGION`, `TUNEBOX_LANG`, `TUNEBOX_PORT`, `YTR_PORT`, `YTR_TOKEN` (optional shared secret), `YTR_UPDATE_YTDLP`, `YT_RESOLVER_REPO`. The Windows app is unchanged: it still bundles the server and runs yt-dlp in-process.
 
 CI builds and smoke-tests the image on every push and publishes `ghcr.io/lucaslobasso/tunebox:latest` from `main` (private: `docker login ghcr.io` before pulling).
 
@@ -72,7 +72,9 @@ Server, environment variables:
 | Variable | Default | What it does |
 |---|---|---|
 | `TUNEBOX_PORT` | `7336` | Port to listen on (all interfaces). |
-| `TUNEBOX_YTDLP` | `yt-dlp` | yt-dlp command or path. |
+| `TUNEBOX_YTDLP` | `yt-dlp` | yt-dlp command or path (in-process mode). |
+| `TUNEBOX_RESOLVER_URL` | (unset) | Base URL of a yt-resolver, e.g. `http://yt-resolver:7340`. When set, audio comes from it and yt-dlp is not run in the server (the Docker setup). Unset: yt-dlp runs in-process (the Windows app). |
+| `TUNEBOX_RESOLVER_TOKEN` | (unset) | Sent as `X-Resolver-Token` when the resolver has `YTR_TOKEN` set. |
 | `TUNEBOX_LANG` | `en` | Language of titles and shelves. |
 | `TUNEBOX_REGION` | (from IP) | Two-letter region for charts and home, e.g. `AR`. |
 | `TUNEBOX_WEB` | `web` next to the server | Folder of the web client it serves. |
@@ -119,5 +121,5 @@ When a YouTube response shape changes, capture a fresh response, put it gzipped 
 - `server/`: .NET 11 Native AOT server (`Tunebox.Server`) and its tests.
 - `client/`: TypeScript + Preact web client, one UI for Windows, TV and browsers. `shells/tizen/` packages it for TVs.
 - `windows/`: the Windows app (WinForms + WebView2), `publish.ps1` and `install.ps1`.
-- `docker/`: `Dockerfile` (web client + AOT server + yt-dlp + Deno), `compose.yaml`, `entrypoint.sh`.
+- `docker/`: `Dockerfile` (web client + AOT server on a slim runtime image), `compose.yaml` (Tunebox + yt-resolver).
 - `.github/workflows/ci.yml`: tests, TV build, image build and smoke test; pushes the image from `main` and `v*` tags.

@@ -1,7 +1,27 @@
-# Tunebox server. Start with:  docker compose -f docker/compose.yaml up -d --build
+# Tunebox server + the shared yt-resolver sidecar that does the YouTube audio work.
+# Start with:  docker compose -f docker/compose.yaml up -d --build
 # Then open http://<this machine>:7336/ in a browser, point the TV app at <this machine's IP>,
 # and (optionally) set "server" in the Windows app's tunebox.json to the same address.
+#
+# yt-resolver is built from a local checkout of its repo (YT_RESOLVER_REPO, default: next to this
+# repo). If you already run yt-resolver for another app (Reel), delete the yt-resolver service and
+# the depends_on block, and set TUNEBOX_RESOLVER_URL to that instance instead.
 services:
+  yt-resolver:
+    build:
+      context: ${YT_RESOLVER_REPO:-../../yt-resolver}
+      dockerfile: docker/Dockerfile
+    image: yt-resolver:local
+    container_name: yt-resolver
+    restart: unless-stopped
+    ports:
+      - "${YTR_PORT:-7340}:7340"
+    environment:
+      # 1: update yt-dlp on every start (recommended). 0: keep the version in the image.
+      YTR_UPDATE_YTDLP: ${YTR_UPDATE_YTDLP:-1}
+      # Optional shared secret; when set, Tunebox sends it as X-Resolver-Token.
+      YTR_TOKEN: ${YTR_TOKEN:-}
+
   tunebox:
     # Built from this repo. To use the CI image instead: image: ghcr.io/lucaslobasso/tunebox:latest
     # (the repo is private, so `docker login ghcr.io` first) and remove `build:`.
@@ -13,9 +33,12 @@ services:
     restart: unless-stopped
     ports:
       - "${TUNEBOX_PORT:-7336}:7336"
+    depends_on:
+      yt-resolver:
+        condition: service_healthy
     environment:
       # Two-letter region for home and charts (e.g. AR). Empty: YouTube decides from the IP.
       TUNEBOX_REGION: ${TUNEBOX_REGION:-}
       TUNEBOX_LANG: ${TUNEBOX_LANG:-en}
-      # 1: update yt-dlp on every start (recommended). 0: keep the version in the image.
-      TUNEBOX_UPDATE_YTDLP: ${TUNEBOX_UPDATE_YTDLP:-1}
+      TUNEBOX_RESOLVER_URL: http://yt-resolver:7340
+      TUNEBOX_RESOLVER_TOKEN: ${YTR_TOKEN:-}

@@ -66,6 +66,9 @@ Windows app, `station.json` next to `Station.exe` (comments allowed):
 | `port` | `7336` | Port of the bundled server. |
 | `ytDlp` | `""` | Path to yt-dlp. Empty: `yt-dlp.exe` next to `Station.exe`, else PATH. |
 | `closeToTray` | `false` | Closing the window keeps the music playing in the tray. |
+| `lowConsumption` | `false` | Low consumption mode (see below). The file is watched: editing it switches the mode live. The tray menu and the Settings screen write it too (a text edit, comments are kept). |
+
+**Low consumption** (Settings screen, tray menu in the Windows app, or `lowConsumption` in `station.json`): for gaming while music plays. Audio comes from the smallest AAC stream (itag 139, about 48 kbps, `q=low` on `/api/stream` and `/api/prepare`; the yt-resolver sidecar needs `kind=audio&q=low` support), artwork is requested at half size, the next track is not preloaded, and screens you left are unmounted. In the Windows app, WebView2 is also asked to trim memory while the window is minimized or hidden (never suspended, so the music keeps playing). It applies from the next track; the current one is never interrupted. The web setting is stored per browser (`station:low`); in the Windows app `station.json` wins.
 
 Server, environment variables:
 

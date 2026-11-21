@@ -57,3 +57,12 @@ export function loadVolume(): number {
 export function saveVolume(v: number): void {
   write('volume', String(v))
 }
+
+/** Low consumption mode (lower audio quality, smaller art, no preloading). Off by default. */
+export function loadLowMode(): boolean {
+  return read('low') === '1'
+}
+
+export function saveLowMode(on: boolean): void {
+  write('low', on ? '1' : null)
+}

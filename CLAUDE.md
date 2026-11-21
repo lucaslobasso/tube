@@ -52,6 +52,11 @@ Same rules as the reel project; `shells/tizen/assemble.mjs` enforces the JS and 
 - The shell nav is transit-ui `<Nav>` (rail >=900px and on TV, bottom bar below). The app root is the single focus scope with `data-f-base`; `focus.ts` `move()` goes through `shellMove` (Left/Down enters the nav on the current tab, Right/Up returns; Up/Down along the rail stay on it). The lit tab is `tabOf(stack)` (entry 1, the section, else home); choosing the current tab again pops to the section root and scrolls to the top.
 - Sliders (seek on Now playing, volume in the bar) are focusable `.slider-custom` elements: Left/Right adjust them (`useSliderKeys` in `PlayerBar.tsx`).
 
+## Low consumption
+
+- One flag (`client/src/low.ts`, localStorage `station:low`): `q=low` on `/api/stream` and `/api/prepare` (in-process `Resolver` uses the `LowFormat` selector with its own cache key; `RemoteResolver` forwards `&q=low` to yt-resolver), `preload='metadata'`, no `prepareNext()`, art sizes through `artPx()`, hidden screens unmounted. Never interrupts the current track.
+- Windows: `station.json` `lowConsumption` is watched (debounced, retried) and sent to the page as `low:on`/`low:off`; the page asks with `{type:'hello'}` on start and reports toggles with `{type:'low'}`. Writes to station.json are text edits (the file is JSONC). Low + minimized/hidden sets `MemoryUsageTargetLevel = Low`; never `TrySuspend`.
+
 ## Performance
 
 - Progress bars update the DOM directly on `timeupdate`; never re-render per tick.

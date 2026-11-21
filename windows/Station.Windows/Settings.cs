@@ -20,7 +20,54 @@ public sealed class Settings
     /// <summary>Closing the window hides it to the tray and the music keeps playing.</summary>
     public bool CloseToTray { get; set; }
 
+    /// <summary>Low consumption mode: lower audio quality, smaller artwork, no preloading, less memory while hidden. Toggled from the tray, Settings or this file (watched).</summary>
+    public bool LowConsumption { get; set; }
+
     public static string Dir => AppContext.BaseDirectory;
+
+    public static string FilePath => Path.Combine(Dir, "station.json");
+
+    /// <summary>
+    /// Reads station.json without any UI. Null when it cannot be read right now (being written, bad JSON),
+    /// so a caller can retry. A missing file is the defaults.
+    /// </summary>
+    public static Settings? TryRead()
+    {
+        try
+        {
+            if (!File.Exists(FilePath)) return new Settings();
+            using var fs = new FileStream(FilePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            using var sr = new StreamReader(fs);
+            return JsonSerializer.Deserialize(sr.ReadToEnd(), AppJson.Default.Settings) ?? new Settings();
+        }
+        catch (Exception e) when (e is IOException or JsonException or UnauthorizedAccessException) { return null; }
+    }
+
+    static readonly System.Text.RegularExpressions.Regex LowKey =
+        new("(\"lowConsumption\"\\s*:\\s*)(true|false)", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+    static readonly System.Text.RegularExpressions.Regex OpenBrace =
+        new("^[ \\t]*\\{", System.Text.RegularExpressions.RegexOptions.Multiline);
+
+    /// <summary>
+    /// Writes "lowConsumption" into station.json as a text edit, so every other key and the comments stay as they are.
+    /// Returns false when the file could not be written.
+    /// </summary>
+    public static bool WriteLow(bool on)
+    {
+        var value = on ? "true" : "false";
+        try
+        {
+            var text = File.Exists(FilePath) ? File.ReadAllText(FilePath) : "{\n}\n";
+            if (LowKey.IsMatch(text)) text = LowKey.Replace(text, "${1}" + value, 1);
+            else if (OpenBrace.IsMatch(text)) text = OpenBrace.Replace(text, m => m.Value + "\n  \"lowConsumption\": " + value + ",", 1);
+            else text = "{\n  \"lowConsumption\": " + value + "\n}\n";
+            var tmp = FilePath + ".tmp";
+            File.WriteAllText(tmp, text);
+            File.Move(tmp, FilePath, true);
+            return true;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
+    }
 
     public static Settings Load()
     {
@@ -75,6 +122,9 @@ public sealed class PageState
     public bool Playing { get; set; }
     public string Title { get; set; } = "";
     public string Artist { get; set; } = "";
+
+    /// <summary>For type "low": the page's low consumption setting.</summary>
+    public bool Low { get; set; }
 }
 
 [JsonSourceGenerationOptions(PropertyNameCaseInsensitive = true, PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase, WriteIndented = true, ReadCommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true)]

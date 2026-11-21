@@ -10,8 +10,8 @@ public sealed class ResolveException(string message) : Exception(message);
 
 public interface IResolver
 {
-    Task<AudioSource> Resolve(string videoId);
-    void Forget(string videoId);
+    Task<AudioSource> Resolve(string videoId, bool low = false);
+    void Forget(string videoId, bool low = false);
 }
 
 /// <summary>
@@ -28,17 +28,22 @@ public sealed class Resolver(Options opts) : IResolver
 
     // m4a (AAC) first: every target plays it, including Chromium 56 on Tizen 5.0. Opus/WebM is a last resort.
     const string Format = "bestaudio[ext=m4a]/bestaudio[acodec^=mp4a]/bestaudio";
+    // Low consumption: the smallest AAC (itag 139, about 48 kbps).
+    const string LowFormat = "bestaudio[ext=m4a][abr<=64]/worstaudio[ext=m4a]/worstaudio";
 
-    public Task<AudioSource> Resolve(string videoId) => cache.Get(videoId, () => Run(videoId), src =>
+    // The cache and the "refused once" set are keyed by track and quality, so low and normal never mix.
+    internal static string Key(string videoId, bool low) => low ? videoId + "|low" : videoId;
+
+    public Task<AudioSource> Resolve(string videoId, bool low = false) => cache.Get(Key(videoId, low), () => Run(videoId, low), src =>
     {
         var left = src.Expires - DateTimeOffset.UtcNow - TimeSpan.FromMinutes(10);
         return left > TimeSpan.Zero ? left : TimeSpan.FromMinutes(1);
     });
 
-    public void Forget(string videoId)
+    public void Forget(string videoId, bool low = false)
     {
-        cache.Forget(videoId);
-        fallback[videoId] = true;
+        cache.Forget(Key(videoId, low));
+        fallback[Key(videoId, low)] = true;
     }
 
     /// <summary>
@@ -47,15 +52,15 @@ public sealed class Resolver(Options opts) : IResolver
     /// but yt-dlp's own downloader. The other default clients give URLs that play from any HTTP
     /// client, so the TV ones are left out unless a URL was refused once.
     /// </summary>
-    internal static List<string> Args(string videoId, string clients, bool plainDefaults)
+    internal static List<string> Args(string videoId, string clients, bool plainDefaults, bool low = false)
     {
-        var args = new List<string> { "-f", Format, "--no-playlist", "--no-warnings", "--quiet" };
+        var args = new List<string> { "-f", low ? LowFormat : Format, "--no-playlist", "--no-warnings", "--quiet" };
         if (!plainDefaults && clients.Length > 0) { args.Add("--extractor-args"); args.Add("youtube:player_client=" + clients); }
         args.AddRange(["--print", "url", "--print", "ext", "--", "https://music.youtube.com/watch?v=" + videoId]);
         return args;
     }
 
-    async Task<AudioSource> Run(string videoId)
+    async Task<AudioSource> Run(string videoId, bool low)
     {
         await slots.WaitAsync();
         try
@@ -67,7 +72,7 @@ public sealed class Resolver(Options opts) : IResolver
                 UseShellExecute = false,
                 CreateNoWindow = true,
             };
-            foreach (var a in Args(videoId, opts.YtDlpClients, fallback.TryRemove(videoId, out _))) psi.ArgumentList.Add(a);
+            foreach (var a in Args(videoId, opts.YtDlpClients, fallback.TryRemove(Key(videoId, low), out _), low)) psi.ArgumentList.Add(a);
 
             Process p;
             try { p = Process.Start(psi) ?? throw new ResolveException("could not start yt-dlp"); }

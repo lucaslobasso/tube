@@ -1,5 +1,6 @@
 import { useState } from 'preact/hooks'
 import { Api, normalizeServer } from '../../api'
+import { setLow, useLow } from '../../low'
 import { isTizen, isWindowsApp } from '../../platform'
 import { VERSION } from '../../version'
 import { useApp, ScreenFrame } from '../app'
@@ -11,6 +12,7 @@ export function Settings(props: { active: boolean }) {
   const [text, setText] = useState(server)
   const [status, setStatus] = useState('')
   const [failed, setFailed] = useState(false)
+  const low = useLow()
 
   const save = () => {
     const url = normalizeServer(text)
@@ -61,6 +63,13 @@ export function Settings(props: { active: boolean }) {
           ) : (
             <p class="hint">The Windows app's server is set in <span class="no-liga">station.json</span> next to Station.exe.</p>
           )}
+        </section>
+        <section class="panel">
+          <h2 class="panel-title"><Icon name="music" />Low consumption</h2>
+          <div class="settings-row">
+            <Button onClick={() => setLow(!low)} primary={low} fk="low">{low ? 'On' : 'Off'}</Button>
+          </div>
+          <p class="field-hint">Lower audio quality, smaller artwork, no preloading. Applies from the next track.</p>
         </section>
         <section class="panel">
           <h2 class="panel-title"><Icon name="info" />About</h2>

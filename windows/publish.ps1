@@ -53,7 +53,9 @@ if (-not (Test-Path $json)) {
   // Empty: yt-dlp.exe next to Station.exe, else yt-dlp on PATH.
   "ytDlp": "",
   // true: closing the window keeps the music playing in the tray.
-  "closeToTray": false
+  "closeToTray": false,
+  // true: low consumption (lower audio quality, smaller art, no preloading, less memory while hidden).
+  "lowConsumption": false
 }
 '@ | Set-Content -Encoding utf8 $json
 }

@@ -23,6 +23,11 @@ public sealed class MainForm : Form
     readonly WebView2 web = new() { Dock = DockStyle.Fill, DefaultBackgroundColor = Bg };
     readonly NotifyIcon tray;
     readonly ToolStripMenuItem playItem;
+    readonly ToolStripMenuItem lowItem;
+    readonly FileSystemWatcher? watcher;
+    readonly System.Windows.Forms.Timer reload = new() { Interval = 300 };
+    int reloadTries;
+    bool low;
     bool quitting;
 
     public MainForm(Settings settings, ServerHost server)
@@ -43,10 +48,27 @@ public sealed class MainForm : Form
         menu.Items.Add(new ToolStripMenuItem("Next", null, (_, _) => Send("next")));
         menu.Items.Add(new ToolStripMenuItem("Previous", null, (_, _) => Send("prev")));
         menu.Items.Add(new ToolStripSeparator());
+        lowItem = new ToolStripMenuItem("Low consumption", null, (_, _) => SetLow(!low, true)) { Checked = settings.LowConsumption };
+        menu.Items.Add(lowItem);
+        menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add(new ToolStripMenuItem("Show Station", null, (_, _) => ShowFromTray()));
         menu.Items.Add(new ToolStripMenuItem("Quit", null, (_, _) => Quit()));
         tray = new NotifyIcon { Icon = TrayIcon() ?? Icon, Text = WindowTitle, Visible = true, ContextMenuStrip = menu };
         tray.MouseClick += (_, e) => { if (e.Button == MouseButtons.Left) ShowFromTray(); };
+
+        low = settings.LowConsumption;
+        // station.json is watched (no polling): editing it by hand switches low consumption live.
+        reload.Tick += (_, _) => ReloadSettings();
+        try
+        {
+            watcher = new FileSystemWatcher(Settings.Dir, "station.json") { NotifyFilter = NotifyFilters.LastWrite | NotifyFilters.Size | NotifyFilters.FileName };
+            void Changed() { if (IsHandleCreated) BeginInvoke(() => { reloadTries = 0; reload.Stop(); reload.Start(); }); }
+            watcher.Changed += (_, _) => Changed();
+            watcher.Created += (_, _) => Changed();
+            watcher.Renamed += (_, _) => Changed();
+            watcher.EnableRaisingEvents = true;
+        }
+        catch (Exception) { watcher = null; /* folder not watchable: the tray toggle still works */ }
 
         Load += async (_, _) => await Start();
     }
@@ -56,6 +78,61 @@ public sealed class MainForm : Form
     {
         using var s = typeof(MainForm).Assembly.GetManifestResourceStream("tray.ico");
         return s is null ? null : new Icon(s, SystemInformation.SmallIconSize);
+    }
+
+    /// <summary>Debounced: re-reads station.json, retrying while another process is still writing it.</summary>
+    void ReloadSettings()
+    {
+        reload.Stop();
+        var fresh = Settings.TryRead();
+        if (fresh is null)
+        {
+            if (++reloadTries <= 5) reload.Start();
+            return;
+        }
+        SetLow(fresh.LowConsumption, false);
+    }
+
+    /// <summary>Applies low consumption. Idempotent: the same value again does nothing, so our own file write is harmless.</summary>
+    void SetLow(bool on, bool write)
+    {
+        var changed = on != low;
+        low = on;
+        settings.LowConsumption = on;
+        lowItem.Checked = on;
+        if (write && changed && !Settings.WriteLow(on))
+            tray.ShowBalloonTip(3000, WindowTitle, "Could not write station.json; low consumption is on until Station restarts.", ToolTipIcon.Warning);
+        if (changed) SendLow();
+        ApplyMemoryTarget();
+    }
+
+    void SendLow() => Send(low ? "low:on" : "low:off");
+
+    /// <summary>
+    /// Low mode and the window minimized or hidden: ask WebView2 to trim memory. Never suspended,
+    /// the audio must keep playing.
+    /// </summary>
+    void ApplyMemoryTarget()
+    {
+        try
+        {
+            if (web.CoreWebView2 is not { } core) return;
+            var hidden = !Visible || WindowState == FormWindowState.Minimized;
+            core.MemoryUsageTargetLevel = low && hidden ? CoreWebView2MemoryUsageTargetLevel.Low : CoreWebView2MemoryUsageTargetLevel.Normal;
+        }
+        catch { /* older runtime */ }
+    }
+
+    protected override void OnVisibleChanged(EventArgs e)
+    {
+        base.OnVisibleChanged(e);
+        ApplyMemoryTarget();
+    }
+
+    protected override void OnResize(EventArgs e)
+    {
+        base.OnResize(e);
+        ApplyMemoryTarget();
     }
 
     async Task Start()
@@ -69,6 +146,7 @@ public sealed class MainForm : Form
         core.Settings.IsZoomControlEnabled = true;
         core.WebMessageReceived += OnMessage;
         core.NewWindowRequested += (_, e) => e.Handled = true;
+        core.NavigationCompleted += (_, _) => { SendLow(); ApplyMemoryTarget(); };
         await Connect();
     }
 
@@ -91,7 +169,10 @@ public sealed class MainForm : Form
         }
         PageState? s;
         try { s = JsonSerializer.Deserialize(json, AppJson.Default.PageState); } catch (JsonException) { return; }
-        if (s is null || s.Type != "state") return;
+        if (s is null) return;
+        if (s.Type == "hello") { SendLow(); return; }            // the page just started: tell it the setting
+        if (s.Type == "low") { SetLow(s.Low, true); return; }    // toggled in the page: keep the file and the tray in step
+        if (s.Type != "state") return;
         playItem.Text = s.Playing ? "Pause" : "Play";
         var tip = s.Title.Length > 0 ? $"{s.Title} - {s.Artist}" : WindowTitle;
         tray.Text = tip.Length > 63 ? tip[..60] + "..." : tip; // NotifyIcon text is limited to 63 characters
@@ -131,7 +212,12 @@ public sealed class MainForm : Form
 
     protected override void Dispose(bool disposing)
     {
-        if (disposing) tray.Dispose();
+        if (disposing)
+        {
+            watcher?.Dispose();
+            reload.Dispose();
+            tray.Dispose();
+        }
         base.Dispose(disposing);
     }
 

@@ -33,3 +33,23 @@ describe('migrateOldKeys', () => {
     expect(() => migrateOldKeys()).not.toThrow()
   })
 })
+
+describe('low mode', () => {
+  it('defaults to off and round-trips', async () => {
+    const { loadLowMode, saveLowMode } = await import('./store')
+    const ls = fakeStorage({})
+    vi.stubGlobal('localStorage', ls)
+    expect(loadLowMode()).toBe(false)
+    saveLowMode(true)
+    expect(ls.dump()).toEqual({ 'station:low': '1' })
+    expect(loadLowMode()).toBe(true)
+    saveLowMode(false)
+    expect(loadLowMode()).toBe(false)
+  })
+  it('survives a throwing localStorage', async () => {
+    const { loadLowMode, saveLowMode } = await import('./store')
+    vi.stubGlobal('localStorage', { getItem: () => { throw new Error('x') }, setItem: () => { throw new Error('x') }, removeItem: () => { throw new Error('x') }, length: 0, key: () => null })
+    expect(loadLowMode()).toBe(false)
+    expect(() => saveLowMode(true)).not.toThrow()
+  })
+})

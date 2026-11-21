@@ -1,9 +1,10 @@
 // Run after `vite build --config vite.tizen.config.ts`.
 // Builds a clean dist-tizen/app/ (the folder `tizen package` signs) and checks the bundle
 // for APIs that do not exist in Chromium 63 (Tizen 5.0).
-import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, statSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { extractFonts } from '../../src/ui/transit/extract-fonts.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const root = resolve(here, '..', '..') // client/
@@ -103,11 +104,27 @@ for (const f of ['config.xml', 'index.html', 'icon.png']) {
   if (!existsSync(src)) fail(`missing shell file: ${src}`)
   cpSync(src, join(appDir, f))
 }
+
+// One version source: package.json. The packaged config.xml always carries its version.
+const version = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).version
+const configPath = join(appDir, 'config.xml')
+const config = readFileSync(configPath, 'utf8')
+const versioned = config.replace(/(<widget\s[^>]*?\sversion=")[^"]*(")/, `$1${version}$2`)
+if (versioned === config && !config.includes(`version="${version}"`)) fail('config.xml: no version attribute on <widget>')
+writeFileSync(configPath, versioned)
+
 cpSync(jsSrc, join(appDir, 'app.js'))
-cpSync(cssSrc, join(appDir, 'app.css'))
+
+// Fonts: Vite's library mode inlines every url() asset as base64; extractFonts (transit-ui) writes
+// the Fira Code faces out to fonts/ (woff2 only), rewrites the url()s and fails on any relative
+// url() that does not resolve in the app folder.
+const fonts = extractFonts(readFileSync(cssSrc, 'utf8'), { outDir: appDir, woff2Only: true })
+const cssText = fonts.css
+writeFileSync(join(appDir, 'app.css'), cssText)
+const fontCount = fonts.files.length
 
 const js = compatGuard('app.js', readFileSync(jsSrc, 'utf8'), JS_FORBIDDEN, null)
-const css = compatGuard('app.css', readFileSync(cssSrc, 'utf8'), CSS_FORBIDDEN, CSS_WARN_GAP)
+const css = compatGuard('app.css', cssText, CSS_FORBIDDEN, CSS_WARN_GAP)
 
 for (const w of css.warnings) console.warn(`WARNING ${w}`)
 const errors = [...js.errors, ...css.errors]
@@ -121,4 +138,5 @@ for (const f of ['app.js', 'app.css']) {
   const size = statSync(join(appDir, f)).size
   console.log(`${f}: ${size} bytes (${(size / 1024).toFixed(1)} KB)`)
 }
+console.log(`fonts: ${fontCount} file(s) in fonts/; config.xml version ${version}`)
 console.log(`Assembled ${appDir}`)

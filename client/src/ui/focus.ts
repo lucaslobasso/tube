@@ -1,8 +1,13 @@
 // Remote-control navigation. Anything with a `data-f` attribute can take focus; pressing an
 // arrow moves to the nearest such element in that direction, judged by position on screen.
-// No per-screen wiring is needed.
+// No per-screen wiring is needed. The shell nav (transit-ui <Nav>) joins the app's single base
+// scope through transit-ui focus-shell: Left / Down enters it on the current tab, Right / Up
+// returns to where focus was.
 
-export type Dir = 'left' | 'right' | 'up' | 'down'
+import { closestWith, entryTarget, inReach, isBaseScope, moveTargets, rememberMainFocus, shellCandidates, shellMove } from './transit/src/focus-shell'
+import type { Dir } from './transit/src/focus-shell'
+
+export type { Dir }
 
 export interface Box {
   left: number
@@ -83,7 +88,7 @@ export function focused(): HTMLElement | null {
   const a = document.activeElement as HTMLElement | null
   if (!scope || !a || a === document.body) return null
   const holder = a.hasAttribute('data-f') ? a : (a.closest('[data-f]') as HTMLElement | null)
-  return holder && scope.contains(holder) ? holder : null
+  return holder && inReach(holder, scope, isBaseScope(scope)) ? holder : null
 }
 
 /** Scrolls the containers around `el` so it is fully on screen. */
@@ -110,6 +115,7 @@ export function focusEl(el: HTMLElement | null): boolean {
   if (!el) return false
   el.focus()
   reveal(el)
+  rememberMainFocus(el)
   return true
 }
 
@@ -138,9 +144,43 @@ export function move(dir: Dir): boolean {
   const scope = currentScope()
   if (!scope) return false
   const from = focused()
-  if (!from) return focusFirst()
-  const list = focusables(scope).filter((el) => el !== from)
-  const i = pickNext(from.getBoundingClientRect(), list.map((el) => el.getBoundingClientRect()), dir)
-  if (i < 0) return false
-  return focusEl(list[i])
+  if (!from) {
+    // After using the mouse nothing holds focus: start from what was clicked last, if it is still there.
+    const a = anchor
+    anchor = null
+    if (a && a.isConnected && (a.offsetWidth > 0 || a.offsetHeight > 0) && inReach(a, scope, isBaseScope(scope))) return focusEl(a)
+    return focusFirst()
+  }
+  const next = shellMove(from, dir, scope, isBaseScope(scope), pickNext)
+  return next ? focusEl(downPastEnd(from, next, dir, scope)) : false
+}
+
+/**
+ * Down from a scrolling screen already at its end: a candidate below the scroller's visible
+ * area (clipped rows of a long list) must not win over the mini player and the tab bar, which
+ * lie outside it. Up/Down along the rail is kept in the rail by transit-ui (keepInGroup).
+ */
+function downPastEnd(from: HTMLElement, next: HTMLElement, dir: Dir, scope: HTMLElement): HTMLElement {
+  const sc = dir === 'down' ? (closestWith(from, 'data-vscroll') as HTMLElement | null) : null
+  if (!sc || !sc.contains(next) || sc.scrollTop + sc.clientHeight < sc.scrollHeight - 2) return next
+  if (next.getBoundingClientRect().top < sc.getBoundingClientRect().bottom - 1) return next
+  const outside = shellCandidates(scope, isBaseScope(scope)).filter((el) => el !== from && !sc.contains(el))
+  const targets = moveTargets(from, outside, dir)
+  const i = pickNext(from.getBoundingClientRect(), targets.map((t) => t.box), dir)
+  return i < 0 ? next : entryTarget(from, targets[i].el)
+}
+
+let anchor: HTMLElement | null = null
+
+/** Remembers the element the mouse last used, so the next arrow key starts there. */
+export function setPointerAnchor(el: HTMLElement | null): void {
+  anchor = el
+}
+
+/**
+ * Keys mode: focus rings show and screens move focus on their own. Always on the TV; on a
+ * computer after an arrow key, until the mouse is used again.
+ */
+export function keysMode(): boolean {
+  return document.documentElement.classList.contains('keys')
 }

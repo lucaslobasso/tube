@@ -30,6 +30,9 @@ jobs:
       - name: Client install
         working-directory: client
         run: npm ci --no-fund --no-audit
+      - name: transit-ui vendored copy unchanged
+        working-directory: client
+        run: npm run transit:verify
       - name: Client typecheck and tests
         working-directory: client
         run: npm run typecheck && npm test

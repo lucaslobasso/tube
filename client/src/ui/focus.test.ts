@@ -69,3 +69,155 @@ describe('pickNext vertical choices', () => {
     expect(pickNext(box(0, 240), boxes, 'up')).toBe(1)
   })
 })
+
+// ---- shell nav (transit-ui focus-shell) on Station's single app scope ----------------------
+
+/** Just enough DOM for focus.ts: attribute selectors only, boxes given by hand. */
+class FakeEl {
+  attrs: { [k: string]: string } = {}
+  children: FakeEl[] = []
+  parentElement: FakeEl | null = null
+  isConnected = true
+  scrollTop = 0
+  clientHeight = 0
+  scrollHeight = 0
+  constructor(public box: Box, attrs: { [k: string]: string } = {}) {
+    this.attrs = attrs
+  }
+  add(...kids: FakeEl[]): this {
+    for (const k of kids) {
+      k.parentElement = this
+      this.children.push(k)
+    }
+    return this
+  }
+  hasAttribute(n: string) { return Object.prototype.hasOwnProperty.call(this.attrs, n) }
+  getAttribute(n: string) { return this.hasAttribute(n) ? this.attrs[n] : null }
+  get offsetWidth() { return this.box.right - this.box.left }
+  get offsetHeight() { return this.box.bottom - this.box.top }
+  getBoundingClientRect() { return this.box }
+  contains(o: FakeEl | null): boolean {
+    for (let n = o; n; n = n.parentElement) if (n === this) return true
+    return false
+  }
+  private matches(sel: string) { return this.hasAttribute(sel.replace(/^\[|\]$/g, '')) }
+  closest(sel: string): FakeEl | null {
+    for (let n: FakeEl | null = this; n; n = n.parentElement) if (n.matches(sel)) return n
+    return null
+  }
+  querySelectorAll(sel: string): FakeEl[] {
+    const out: FakeEl[] = []
+    const walk = (e: FakeEl) => { for (const c of e.children) { if (c.matches(sel)) out.push(c); walk(c) } }
+    walk(this)
+    return out
+  }
+  querySelector(sel: string) { return this.querySelectorAll(sel)[0] || null }
+  focus() { (globalThis as unknown as { document: { activeElement: unknown } }).document.activeElement = this }
+}
+
+function shellPage() {
+  const item = (top: number, id: string, current = false) =>
+    new FakeEl(box(0, top, 80, 64), current ? { 'data-f': '', 'data-fk': 'nav-' + id, 'aria-current': 'page' } : { 'data-f': '', 'data-fk': 'nav-' + id })
+  const home = item(80, 'home')
+  const search = item(150, 'search', true)
+  const settings = item(700, 'settings')
+  const nav = new FakeEl(box(0, 0, 80, 800), { 'data-f-shell': '', 'data-f-group': 'nav' }).add(home, search, settings)
+  const tiles = [new FakeEl(box(100, 500), { 'data-f': '' }), new FakeEl(box(220, 500), { 'data-f': '' })]
+  const above = new FakeEl(box(100, 300), { 'data-f': '' })
+  const screen = new FakeEl(box(80, 0, 1000, 800)).add(above, ...tiles)
+  const root = new FakeEl(box(0, 0, 1080, 800), { 'data-f-base': '' }).add(nav, screen)
+  const doc = { activeElement: null as unknown, body: {}, querySelectorAll: (s: string) => root.querySelectorAll(s) }
+  ;(globalThis as unknown as { document: unknown }).document = doc
+  return { root, nav, home, search, settings, tiles, above }
+}
+
+describe('shell nav focus (Station single scope)', () => {
+  it('Left from the first column enters the rail on the current tab, Right returns', async () => {
+    const { pushScope, popScope, focusEl, move, focused } = await import('./focus')
+    const p = shellPage()
+    pushScope(p.root as unknown as HTMLElement)
+    try {
+      focusEl(p.tiles[0] as unknown as HTMLElement)
+      expect(move('left')).toBe(true)
+      // The current tab, although the tile is not level with it.
+      expect(focused()).toBe(p.search)
+      expect(move('down')).toBe(true)
+      expect(focused()).toBe(p.settings)
+      // The last item: nothing below on the rail, and the content is not entered sideways.
+      expect(move('down')).toBe(false)
+      expect(focused()).toBe(p.settings)
+      expect(move('right')).toBe(true)
+      expect(focused()).toBe(p.tiles[0])
+    } finally {
+      popScope(p.root as unknown as HTMLElement)
+    }
+  })
+
+  it('Up and Down in the content never slide into the rail', async () => {
+    const { pushScope, popScope, focusEl, move, focused } = await import('./focus')
+    const p = shellPage()
+    pushScope(p.root as unknown as HTMLElement)
+    try {
+      focusEl(p.tiles[0] as unknown as HTMLElement)
+      expect(move('up')).toBe(true)
+      expect(focused()).toBe(p.above)
+      expect(move('up')).toBe(false)
+      expect(focused()).toBe(p.above)
+    } finally {
+      popScope(p.root as unknown as HTMLElement)
+    }
+  })
+})
+
+// ---- phone layout: content above, mini player bar, tab bar at the bottom ---------------------
+
+function phonePage(atEnd: boolean) {
+  const tab = (left: number, id: string, current = false) =>
+    new FakeEl(box(left, 740, 90, 60), current ? { 'data-f': '', 'aria-current': 'page', 'data-fk': id } : { 'data-f': '', 'data-fk': id })
+  const home = tab(0, 'home')
+  const search = tab(100, 'search', true)
+  const nav = new FakeEl(box(0, 740, 400, 60), { 'data-f-shell': '', 'data-f-group': 'nav' }).add(home, search)
+  const play = new FakeEl(box(10, 660, 60, 60), { 'data-f': '' })
+  const bar = new FakeEl(box(0, 650, 400, 80)).add(play)
+  const rows = [new FakeEl(box(10, 500, 380, 60), { 'data-f': '' }), new FakeEl(box(10, 570, 380, 60), { 'data-f': '' })]
+  // A row clipped below the visible area of the screen (stage ends at 650).
+  const clipped = new FakeEl(box(10, 655, 380, 60), { 'data-f': '' })
+  const screen = new FakeEl(box(0, 0, 400, 650), { 'data-vscroll': '' }).add(...rows, clipped)
+  screen.clientHeight = 650
+  screen.scrollHeight = 900
+  screen.scrollTop = atEnd ? 250 : 0
+  const root = new FakeEl(box(0, 0, 400, 800), { 'data-f-base': '' }).add(screen, bar, nav)
+  const doc = { activeElement: null as unknown, body: {}, querySelectorAll: (q: string) => root.querySelectorAll(q) }
+  ;(globalThis as unknown as { document: unknown }).document = doc
+  return { root, play, home, search, rows, clipped }
+}
+
+describe('phone bottom bar: Down from content', () => {
+  it('at the end of the screen, Down skips clipped rows for the mini player, then the tab bar', async () => {
+    const { pushScope, popScope, focusEl, move, focused } = await import('./focus')
+    const p = phonePage(true)
+    pushScope(p.root as unknown as HTMLElement)
+    try {
+      focusEl(p.rows[1] as unknown as HTMLElement)
+      expect(move('down')).toBe(true)
+      expect(focused()).toBe(p.play)
+      expect(move('down')).toBe(true)
+      expect(focused()).toBe(p.search) // the current tab
+    } finally {
+      popScope(p.root as unknown as HTMLElement)
+    }
+  })
+
+  it('before the end, Down still walks to the next row', async () => {
+    const { pushScope, popScope, focusEl, move, focused } = await import('./focus')
+    const p = phonePage(false)
+    pushScope(p.root as unknown as HTMLElement)
+    try {
+      focusEl(p.rows[1] as unknown as HTMLElement)
+      expect(move('down')).toBe(true)
+      expect(focused()).toBe(p.clipped)
+    } finally {
+      popScope(p.root as unknown as HTMLElement)
+    }
+  })
+})

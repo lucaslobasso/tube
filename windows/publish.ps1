@@ -16,7 +16,8 @@
 $ErrorActionPreference = 'Stop'
 $root = Resolve-Path (Join-Path $PSScriptRoot '..')
 $out = Join-Path $root 'dist-windows\Station'
-$version = '0.1.0'
+# One version source: client/package.json (the web client, Tizen config.xml and this bundle).
+$version = (Get-Content -Raw (Join-Path $root 'client\package.json') | ConvertFrom-Json).version
 
 function Step($what) { Write-Host "`n== $what" -ForegroundColor Cyan }
 function Check($what) { if ($LASTEXITCODE -ne 0) { throw "$what failed (exit $LASTEXITCODE)" } }
@@ -38,7 +39,7 @@ Check 'server publish'
 Get-ChildItem (Join-Path $out 'server') -Include *.pdb, *.staticwebassets.*.json -Recurse | Remove-Item
 
 Step 'Windows app'
-dotnet publish (Join-Path $root 'windows\Station.Windows') -c Release -o $out --nologo
+dotnet publish (Join-Path $root 'windows\Station.Windows') -c Release -o $out --nologo -p:Version=$version
 Check 'app publish'
 Get-ChildItem $out -File | Where-Object { $_.Extension -in '.pdb', '.xml' } | Remove-Item
 

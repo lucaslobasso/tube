@@ -11,6 +11,7 @@
     <RootNamespace>Station.Windows</RootNamespace>
     <ApplicationIcon>station.ico</ApplicationIcon>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
+    <!-- publish.ps1 passes the version from client/package.json (the one version source). -->
     <Version>0.1.0</Version>
     <Product>Station</Product>
     <Company>Lucas Lobasso</Company>
@@ -27,6 +28,8 @@
 
   <ItemGroup>
     <EmbeddedResource Include="station.ico" LogicalName="station.ico" />
+    <!-- From transit-ui (sync.mjs): the tray glyph. tray-*.png are the same sizes as loose PNGs. -->
+    <EmbeddedResource Include="tray.ico" LogicalName="tray.ico" />
   </ItemGroup>
 
   <ItemGroup>

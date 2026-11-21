@@ -1,5 +1,6 @@
-// App shell: server connection, the screen stack, the side rail, the player bar, and the
-// single place where key presses arrive.
+// App shell: server connection, the screen stack, the shell nav (transit-ui: a rail on wide
+// screens and the TV, a bottom bar on phones), the player bar, and the single place where key
+// presses arrive.
 
 import { createContext } from 'preact'
 import { useContext, useEffect, useMemo, useRef, useState } from 'preact/hooks'
@@ -9,9 +10,14 @@ import { actionFor, isTizen, leaveApp, onHostMessage, registerRemoteKeys } from 
 import type { Action } from '../platform'
 import { Player } from '../player'
 import { loadServer, saveServer } from '../store'
-import { focusEl, focused, move, pushScope } from './focus'
-import { Button, Icon, TextField } from './components'
-import { PlayerBar } from './PlayerBar'
+import { installKeysMode } from './transit/src/keys-mode'
+import { focusEl, focused, keysMode, move, pushScope, setPointerAnchor } from './focus'
+import { Button, ErrorText, TextField } from './components'
+import { PlayerBar, usePlayerState } from './PlayerBar'
+import { Nav as ShellNav } from './transit/src/Nav'
+import type { NavItem } from './transit/src/Nav'
+import { inShell, rememberMainFocus } from './transit/src/focus-shell'
+import markSvg from './transit/mark.svg?raw'
 import { ArtistScreen } from './screens/Artist'
 import { CollectionScreen } from './screens/Collection'
 import { Home } from './screens/Home'
@@ -37,6 +43,8 @@ export interface Nav {
   push(route: Route): void
   /** Switches top-level section: the stack becomes home plus that section. */
   tab(route: Route): void
+  /** Pops back to the root of the current section (home, or home plus the section). */
+  toSectionRoot(): void
   back(): void
 }
 
@@ -83,7 +91,7 @@ function onKeyDown(e: KeyboardEvent): void {
   const action = actionFor(e)
   if (!action) return
   if (action === 'left' || action === 'right' || action === 'up' || action === 'down') {
-    document.documentElement.className = 'keys'
+    document.documentElement.classList.add('keys')
   }
   for (let i = keyHandlers.length - 1; i >= 0; i--) {
     if (keyHandlers[i](action, e)) {
@@ -116,7 +124,10 @@ export function ScreenFrame(props: { active: boolean; class?: string; fixed?: bo
     const onFocusIn = (e: FocusEvent) => {
       const t = e.target as HTMLElement
       const holder = t && t.closest ? (t.closest('[data-f]') as HTMLElement | null) : null
-      if (holder) last.current = holder
+      if (holder) {
+        last.current = holder
+        rememberMainFocus(holder)
+      }
     }
     el.addEventListener('focusin', onFocusIn)
     return () => el.removeEventListener('focusin', onFocusIn)
@@ -124,8 +135,10 @@ export function ScreenFrame(props: { active: boolean; class?: string; fixed?: bo
   useEffect(() => {
     const el = ref.current
     if (!props.active || !el) return
-    // Wait a frame: the screen has just been unhidden and has no layout yet.
+    // Wait a frame: the screen has just been unhidden and has no layout yet. With the mouse in
+    // use nothing takes focus by itself; a tab switch made on the nav keeps focus there.
     const id = requestAnimationFrame(() => {
+      if (!keysMode() || inShell(document.activeElement as HTMLElement | null)) return
       if (last.current && el.contains(last.current) && focusEl(last.current)) return
       focusInside(el)
     })
@@ -148,30 +161,46 @@ export function focusInside(el: HTMLElement): boolean {
   return focusEl(pick)
 }
 
-function Rail(props: { current: string }) {
+const ITEMS: NavItem[] = [
+  { id: 'home', label: 'Home', icon: 'home' },
+  { id: 'search', label: 'Search', icon: 'search' },
+  { id: 'now', label: 'Playing', icon: 'queue' },
+]
+const FOOT: NavItem[] = [{ id: 'settings', label: 'Settings', icon: 'settings' }]
+
+/**
+ * The tab a stack belongs to. tab() keeps [home, section], so the section is entry 1; pages
+ * opened from a section (album, artist) keep that section lit.
+ */
+export function tabOf(stack: { route: Route }[]): string {
+  const r = (stack[1] || stack[0]).route
+  return r.name === 'search' || r.name === 'now' || r.name === 'settings' ? r.name : 'home'
+}
+
+/** The shell nav. Its own component so player updates (the Playing dot) re-render only it. */
+function AppNav(props: { current: string }) {
   const { nav } = useApp()
-  const item = (key: Route['name'], label: string, icon: string) => (
-    <button
-      type="button"
-      class={'rail-item' + (props.current === key ? ' rail-current' : '')}
-      data-f=""
-      tabIndex={-1}
-      onClick={() => nav.tab({ name: key } as Route)}
-    >
-      <Icon name={icon} />
-      <span>{label}</span>
-    </button>
-  )
-  return (
-    <nav class="rail">
-      <div class="brand"><span class="brand-dot" />Station</div>
-      {item('home', 'Home', 'home')}
-      {item('search', 'Search', 'search')}
-      {item('now', 'Now playing', 'queue')}
-      <div class="rail-fill" />
-      {item('settings', 'Settings', 'settings')}
-    </nav>
-  )
+  const s = usePlayerState()
+  const items = ITEMS.map((i) => (i.id === 'now' && s.playing ? { id: i.id, label: i.label, icon: i.icon, badge: true } : i))
+  const onSelect = (id: string, info: { reselect: boolean }) => {
+    if (info.reselect) {
+      nav.toSectionRoot()
+      // After the pop has rendered: back to the top of the section's root screen.
+      requestAnimationFrame(() => {
+        const screens = document.querySelectorAll('.screen')
+        for (let i = 0; i < screens.length; i++) {
+          const el = screens[i] as HTMLElement
+          if (el.classList.contains('screen-hidden')) continue
+          el.scrollTop = 0
+          const inner = el.querySelectorAll('[data-vscroll]')
+          for (let j = 0; j < inner.length; j++) (inner[j] as HTMLElement).scrollTop = 0
+        }
+      })
+      return
+    }
+    nav.tab({ name: id } as Route)
+  }
+  return <ShellNav brand={{ name: 'Station', markSvg }} items={items} footerItems={FOOT} current={props.current} onSelect={onSelect} />
 }
 
 function Main(props: { server: string; setServer(url: string | null): void }) {
@@ -182,6 +211,8 @@ function Main(props: { server: string; setServer(url: string | null): void }) {
   const nextKey = useRef(1)
   const root = useRef<HTMLDivElement>(null)
   const useHistory = !isTizen
+  // popstate events caused by our own history.go() calls, which must not pop the stack again.
+  const ownPops = useRef(0)
 
   useEffect(() => () => { player.pause() }, [player])
 
@@ -191,6 +222,12 @@ function Main(props: { server: string; setServer(url: string | null): void }) {
       setStack(next)
     }
     const entry = (route: Route): Entry => ({ key: nextKey.current++, route })
+    // Drops the top `count` history entries to match a stack that was cut by as many.
+    const rewind = (count: number) => {
+      if (!useHistory || count <= 0) return
+      ownPops.current++
+      history.go(-count)
+    }
     const n = {
       pop() {
         const s = stackRef.current
@@ -208,9 +245,8 @@ function Main(props: { server: string; setServer(url: string | null): void }) {
         const s = stackRef.current
         if (route.name === 'home') {
           if (s.length > 1) {
-            const extra = s.length - 1
             apply([s[0]])
-            if (useHistory) history.go(-extra)
+            rewind(s.length - 1)
           }
           return
         }
@@ -220,7 +256,18 @@ function Main(props: { server: string; setServer(url: string | null): void }) {
         let kept: Entry | null = null
         for (let i = 1; i < s.length; i++) if (s[i].route.name === route.name) kept = s[i]
         if (s.length === 1) n.push(route)
-        else apply([s[0], kept || entry(route)])
+        else {
+          // Tabs replace each other: history keeps one entry above home.
+          apply([s[0], kept || entry(route)])
+          rewind(s.length - 2)
+        }
+      },
+      toSectionRoot() {
+        const s = stackRef.current
+        const keep = tabOf(s) === 'home' ? 1 : 2
+        if (s.length <= keep) return
+        apply(s.slice(0, keep))
+        rewind(s.length - keep)
       },
       back() {
         if (stackRef.current.length <= 1) {
@@ -236,7 +283,10 @@ function Main(props: { server: string; setServer(url: string | null): void }) {
 
   useEffect(() => {
     if (!useHistory) return
-    const onPop = () => nav.pop()
+    const onPop = () => {
+      if (ownPops.current > 0) ownPops.current--
+      else nav.pop()
+    }
     window.addEventListener('popstate', onPop)
     return () => window.removeEventListener('popstate', onPop)
   }, [nav])
@@ -266,13 +316,11 @@ function Main(props: { server: string; setServer(url: string | null): void }) {
 
   const ctx: AppCtx = { api, player, nav, server: props.server, setServer: props.setServer }
   const top = stack.length - 1
-  const current = stack[top].route.name
   return (
     <Ctx.Provider value={ctx}>
-      <div class="app" ref={root}>
-        <div class="main">
-          <Rail current={current} />
-          <div class="content">
+      <div class="app app-shell" ref={root} data-f-base="">
+        <AppNav current={tabOf(stack)} />
+        <div class="app-stage">
             {stack.map((e, i) => {
               const active = i === top
               const r = e.route
@@ -283,7 +331,6 @@ function Main(props: { server: string; setServer(url: string | null): void }) {
               if (r.name === 'now') return <NowPlaying key={e.key} active={active} />
               return <Settings key={e.key} active={active} />
             })}
-          </div>
         </div>
         <PlayerBar />
       </div>
@@ -295,12 +342,13 @@ function Main(props: { server: string; setServer(url: string | null): void }) {
 function Connect(props: { initial: string; onDone(url: string): void }) {
   const [value, setValue] = useState(props.initial)
   const [status, setStatus] = useState('')
+  const [failed, setFailed] = useState(false)
   const wrap = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
     if (wrap.current) {
       pushScope(wrap.current)
-      focusInside(wrap.current)
+      if (keysMode()) focusInside(wrap.current)
     }
   }, [])
 
@@ -308,23 +356,34 @@ function Connect(props: { initial: string; onDone(url: string): void }) {
     const url = normalizeServer(value)
     if (!url) {
       setStatus('Type the address of the computer running the Station server.')
+      setFailed(true)
       return
     }
     setStatus('Connecting to ' + url + '...')
+    setFailed(false)
     new Api(url).info().then((info) => {
       if (info.name !== 'station' && info.name !== 'tunebox' /* old name */) throw new Error('That is not a Station server.')
       props.onDone(url)
-    }, (e: Error) => setStatus(e.message))
+    }).catch((e: Error) => {
+      setStatus(e.message)
+      setFailed(true)
+    })
   }
 
   return (
     <div class="connect" ref={wrap}>
       <div class="connect-box">
-        <h1><span class="brand-dot" />Station</h1>
-        <p>Where is your Station server? Use the IP address of the computer running it, for example <b>192.168.1.20</b>. The port defaults to 7336.</p>
-        <TextField value={value} onInput={setValue} onSubmit={tryConnect} placeholder="192.168.1.20" first autoFocus />
-        <Button onClick={tryConnect} primary>Connect</Button>
-        <p class="connect-status">{status}</p>
+        <div class="connect-brand">
+          <span class="connect-mark" aria-hidden="true" dangerouslySetInnerHTML={{ __html: markSvg }} />
+          <h1>Station</h1>
+        </div>
+        <p class="connect-lead">Where is your Station server? Use the IP address of the computer running it, for example <b class="no-liga">192.168.1.20</b>. The port defaults to 7336.</p>
+        <div class="field-label">Server address</div>
+        <TextField value={value} onInput={setValue} onSubmit={tryConnect} placeholder="192.168.1.20" icon="server" noLiga label="Server address" first autoFocus />
+        <div class="connect-actions">
+          <Button onClick={tryConnect} primary>Connect</Button>
+        </div>
+        <p class="connect-status" role="status">{failed ? <ErrorText text={status} /> : status}</p>
       </div>
     </div>
   )
@@ -343,12 +402,13 @@ export function App() {
   useEffect(() => {
     registerRemoteKeys()
     document.addEventListener('keydown', onKeyDown)
-    const onMouse = () => { if (!isTizen) document.documentElement.className = '' }
-    document.addEventListener('mousedown', onMouse)
-    if (isTizen) document.documentElement.className = 'keys'
+    // Keys mode (transit-ui): the mouse turns it off, a click does not focus [data-f] (no ring),
+    // and the next arrow key starts from the clicked element (setPointerAnchor).
+    const uninstallKeys = installKeysMode(document.documentElement, { onPress: setPointerAnchor })
+    if (isTizen) document.documentElement.classList.add('tv', 'keys')
     return () => {
       document.removeEventListener('keydown', onKeyDown)
-      document.removeEventListener('mousedown', onMouse)
+      uninstallKeys()
     }
   }, [])
 

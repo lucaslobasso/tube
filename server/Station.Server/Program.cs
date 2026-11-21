@@ -132,25 +132,27 @@ api.MapGet("/img", (HttpContext ctx, Images images, string? u) => Guard(async ()
 }));
 
 // Resolves a track ahead of time (the next one in the queue), so pressing play is instant.
-api.MapGet("/prepare/{id}", (HttpContext ctx, string id) =>
+api.MapGet("/prepare/{id}", (HttpContext ctx, string id, string? q) =>
 {
     if (!Ids.Video(id)) return Bad("invalid id");
+    var low = q == "low";
     if (ctx.RequestServices.GetService<RemoteResolver>() is { } remote)
     {
-        remote.Prepare(id);
+        remote.Prepare(id, low);
         return Results.NoContent();
     }
-    _ = ctx.RequestServices.GetRequiredService<IResolver>().Resolve(id).ContinueWith(t => _ = t.Exception, TaskScheduler.Default);
+    _ = ctx.RequestServices.GetRequiredService<IResolver>().Resolve(id, low).ContinueWith(t => _ = t.Exception, TaskScheduler.Default);
     return Results.NoContent();
 });
 
-api.MapMethods("/stream/{id}", ["GET", "HEAD"], async (HttpContext ctx, MediaClient media, string id) =>
+api.MapMethods("/stream/{id}", ["GET", "HEAD"], async (HttpContext ctx, MediaClient media, string id, string? q) =>
 {
     if (!Ids.Video(id)) { await Bad("invalid id").ExecuteAsync(ctx); return; }
+    var low = q == "low"; // low consumption: smaller audio stream
     try
     {
-        if (ctx.RequestServices.GetService<RemoteResolver>() is { } remote) await remote.Proxy(ctx, id);
-        else await media.Proxy(ctx, ctx.RequestServices.GetRequiredService<IResolver>(), id);
+        if (ctx.RequestServices.GetService<RemoteResolver>() is { } remote) await remote.Proxy(ctx, id, low);
+        else await media.Proxy(ctx, ctx.RequestServices.GetRequiredService<IResolver>(), id, low);
     }
     catch (ResolveException e) when (!ctx.Response.HasStarted) { await Upstream(e.Message).ExecuteAsync(ctx); }
     catch (HttpRequestException e) when (!ctx.Response.HasStarted) { await Upstream("audio unreachable: " + e.Message).ExecuteAsync(ctx); }

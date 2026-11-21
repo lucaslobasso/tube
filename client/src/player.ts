@@ -1,6 +1,7 @@
 // The one audio element, the queue around it, and the endless radio that keeps music going.
 
 import type { Api, RadioSeed, Track } from './api'
+import { artPx, isLow } from './low'
 import { postToHost } from './platform'
 import { appendUnique, needsMore, nextIndex, prevIndex, shuffleUpcoming } from './queue'
 import type { Repeat } from './queue'
@@ -34,7 +35,7 @@ export class Player {
 
   constructor(private api: Api) {
     const a = document.createElement('audio')
-    a.preload = 'auto'
+    a.preload = isLow() ? 'metadata' : 'auto'
     a.volume = loadVolume()
     this.audio = a
     a.addEventListener('playing', () => { this.failures = 0; this.set({ playing: true, loading: false, error: '' }); this.prepareNext() })
@@ -207,6 +208,7 @@ export class Player {
     const t = this.current
     if (!t) return
     this.set({ loading: true })
+    this.audio.preload = isLow() ? 'metadata' : 'auto' // a change applies from this track on
     this.audio.src = this.api.streamUrl(t.id)
     this.resume()
   }
@@ -222,6 +224,7 @@ export class Player {
 
   /** Lets the server resolve the next track's stream while this one plays. */
   private prepareNext(): void {
+    if (isLow()) return // low consumption: no preloading
     const n = this.s.tracks[this.s.index + 1]
     if (n && n.id !== this.prepared) {
       this.prepared = n.id
@@ -277,7 +280,7 @@ export class Player {
         title: t.title,
         artist: artistNames(t),
         album: t.album ? t.album.name : '',
-        artwork: t.thumb ? [{ src: this.api.img(t.thumb, 512), sizes: '512x512', type: 'image/jpeg' }] : [],
+        artwork: t.thumb ? [{ src: this.api.img(t.thumb, 512), sizes: artPx(512) + 'x' + artPx(512), type: 'image/jpeg' }] : [],
       })
     } catch (e) {
       // not fatal

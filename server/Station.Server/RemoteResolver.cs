@@ -34,14 +34,17 @@ public sealed class RemoteResolver
     }
 
     /// <summary>Warms the sidecar's cache for a track. Failures are ignored; play will report them.</summary>
-    public void Prepare(string id) => _ = Warm(id);
+    public void Prepare(string id, bool low = false) => _ = Warm(id, low);
 
-    async Task Warm(string id)
+    /// <summary>The query string for the sidecar: audio, plus the low-bitrate selector when asked.</summary>
+    internal static string Query(bool low) => low ? "?kind=audio&q=low" : "?kind=audio";
+
+    async Task Warm(string id, bool low)
     {
         try
         {
             using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(60));
-            using var req = Request(HttpMethod.Get, $"resolve/{id}?kind=audio");
+            using var req = Request(HttpMethod.Get, $"resolve/{id}{Query(low)}");
             using var res = await http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, cts.Token);
         }
         catch (Exception) { /* best effort */ }
@@ -71,9 +74,9 @@ public sealed class RemoteResolver
 
     static readonly string[] Forwarded = ["Range", "If-Range"];
 
-    public async Task Proxy(HttpContext ctx, string id)
+    public async Task Proxy(HttpContext ctx, string id, bool low = false)
     {
-        using var req = Request(new HttpMethod(ctx.Request.Method), $"stream/{id}?kind=audio");
+        using var req = Request(new HttpMethod(ctx.Request.Method), $"stream/{id}{Query(low)}");
         foreach (var name in Forwarded)
             if (ctx.Request.Headers.TryGetValue(name, out var v)) req.Headers.TryAddWithoutValidation(name, v.ToString());
 

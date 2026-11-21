@@ -87,6 +87,23 @@ public class LogicTests
     }
 
     [Fact]
+    public void Resolver_low_selects_the_smallest_aac_and_keeps_its_own_cache_key()
+    {
+        var low = Resolver.Args("IluRBvnYMoY", "default", false, low: true);
+        Assert.Equal("bestaudio[ext=m4a][abr<=64]/worstaudio[ext=m4a]/worstaudio", low[low.IndexOf("-f") + 1]);
+        var normal = Resolver.Args("IluRBvnYMoY", "default", false);
+        Assert.Equal("bestaudio[ext=m4a]/bestaudio[acodec^=mp4a]/bestaudio", normal[normal.IndexOf("-f") + 1]);
+        Assert.NotEqual(Resolver.Key("IluRBvnYMoY", false), Resolver.Key("IluRBvnYMoY", true));
+    }
+
+    [Fact]
+    public void Remote_resolver_adds_q_low_only_when_asked()
+    {
+        Assert.Equal("?kind=audio", RemoteResolver.Query(false));
+        Assert.Equal("?kind=audio&q=low", RemoteResolver.Query(true));
+    }
+
+    [Fact]
     public void Quote_escapes_json()
     {
         Assert.Equal("\"a\\\"b\\\\c\\u000a\"", Music.Quote("a\"b\\c\n"));

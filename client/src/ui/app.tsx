@@ -6,8 +6,9 @@ import { createContext } from 'preact'
 import { useContext, useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import type { ComponentChildren } from 'preact'
 import { Api, normalizeServer } from '../api'
-import { actionFor, isTizen, leaveApp, onHostMessage, registerRemoteKeys } from '../platform'
+import { actionFor, isTizen, leaveApp, onHostMessage, postToHost, registerRemoteKeys } from '../platform'
 import type { Action } from '../platform'
+import { setLow, setLowReporter, useLow } from '../low'
 import { Player } from '../player'
 import { loadServer, saveServer } from '../store'
 import { installKeysMode } from './transit/src/keys-mode'
@@ -213,6 +214,7 @@ function Main(props: { server: string; setServer(url: string | null): void }) {
   const useHistory = !isTizen
   // popstate events caused by our own history.go() calls, which must not pop the stack again.
   const ownPops = useRef(0)
+  const low = useLow()
 
   useEffect(() => () => { player.pause() }, [player])
 
@@ -293,10 +295,13 @@ function Main(props: { server: string; setServer(url: string | null): void }) {
 
   useEffect(() => {
     if (root.current) pushScope(root.current)
+    setLowReporter((on) => postToHost({ type: 'low', low: on }))
     onHostMessage((cmd) => {
       if (cmd === 'toggle') player.toggle()
       else if (cmd === 'next') player.next()
       else if (cmd === 'prev') player.prev()
+      else if (cmd === 'low:on') setLow(true, true)
+      else if (cmd === 'low:off') setLow(false, true)
     })
   }, [])
 
@@ -323,6 +328,7 @@ function Main(props: { server: string; setServer(url: string | null): void }) {
         <div class="app-stage">
             {stack.map((e, i) => {
               const active = i === top
+              if (low && !active) return null // low consumption: unmount hidden screens instead of hiding them
               const r = e.route
               if (r.name === 'home') return <Home key={e.key} active={active} />
               if (r.name === 'search') return <Search key={e.key} active={active} />

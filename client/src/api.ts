@@ -1,3 +1,4 @@
+import { artPx, isLow } from './low'
 // Talks to the Station server. Types mirror server/Station.Server/Models.cs.
 
 export interface Ref {
@@ -111,16 +112,18 @@ export class Api {
     return this.get<RadioResult>('/radio?' + parts.join('&'))
   }
 
-  streamUrl(id: string): string { return this.base + '/api/stream/' + encodeURIComponent(id) }
+  streamUrl(id: string): string {
+    return this.base + '/api/stream/' + encodeURIComponent(id) + (isLow() ? '?q=low' : '')
+  }
 
   /** Album art at `px`, through the server (cached there, and reliable on a TV). */
   img(url: string, px: number): string {
-    return url ? this.base + '/api/img?u=' + encodeURIComponent(thumb(url, px)) : ''
+    return url ? this.base + '/api/img?u=' + encodeURIComponent(thumb(url, artPx(px))) : ''
   }
 
   /** Asks the server to resolve a track ahead of time; fire and forget. */
   prepare(id: string): void {
-    fetch(this.base + '/api/prepare/' + encodeURIComponent(id)).then(() => undefined, () => undefined)
+    fetch(this.base + '/api/prepare/' + encodeURIComponent(id) + (isLow() ? '?q=low' : '')).then(() => undefined, () => undefined)
   }
 }
 

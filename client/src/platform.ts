@@ -78,6 +78,7 @@ export function postToHost(msg: object): void {
 /** Commands from the Windows app's tray menu. */
 export function onHostMessage(fn: (cmd: string) => void): void {
   if (!isWindowsApp) return
+  postToHost({ type: 'hello' }) // the host answers with the low consumption setting
   w.chrome.webview.addEventListener('message', (e: { data: unknown }) => {
     if (typeof e.data === 'string') fn(e.data)
   })

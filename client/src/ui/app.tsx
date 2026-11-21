@@ -10,6 +10,7 @@ import { actionFor, isTizen, leaveApp, onHostMessage, registerRemoteKeys } from 
 import type { Action } from '../platform'
 import { Player } from '../player'
 import { loadServer, saveServer } from '../store'
+import { installKeysMode } from './transit/src/keys-mode'
 import { focusEl, focused, keysMode, move, pushScope, setPointerAnchor } from './focus'
 import { Button, ErrorText, TextField } from './components'
 import { PlayerBar, usePlayerState } from './PlayerBar'
@@ -401,27 +402,13 @@ export function App() {
   useEffect(() => {
     registerRemoteKeys()
     document.addEventListener('keydown', onKeyDown)
-    // The mouse turns keys mode off. Clicking a [data-f] element does not focus it (no ring
-    // after a click); the next arrow key starts from it instead (setPointerAnchor).
-    const onMouse = (e: MouseEvent) => {
-      if (isTizen) return
-      const html = document.documentElement
-      html.classList.remove('keys')
-      const t = e.target as HTMLElement | null
-      if (!t || !t.closest || t.tagName === 'INPUT' || t.tagName === 'TEXTAREA') return
-      const holder = t.closest('[data-f]') as HTMLElement | null
-      const a = document.activeElement as HTMLElement | null
-      if (a && a !== document.body && a.hasAttribute('data-f')) a.blur()
-      if (holder) {
-        e.preventDefault()
-        setPointerAnchor(holder)
-      }
-    }
-    document.addEventListener('mousedown', onMouse)
+    // Keys mode (transit-ui): the mouse turns it off, a click does not focus [data-f] (no ring),
+    // and the next arrow key starts from the clicked element (setPointerAnchor).
+    const uninstallKeys = installKeysMode(document.documentElement, { onPress: setPointerAnchor })
     if (isTizen) document.documentElement.classList.add('tv', 'keys')
     return () => {
       document.removeEventListener('keydown', onKeyDown)
-      document.removeEventListener('mousedown', onMouse)
+      uninstallKeys()
     }
   }, [])
 

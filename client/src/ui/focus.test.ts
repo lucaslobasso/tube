@@ -78,6 +78,9 @@ class FakeEl {
   children: FakeEl[] = []
   parentElement: FakeEl | null = null
   isConnected = true
+  scrollTop = 0
+  clientHeight = 0
+  scrollHeight = 0
   constructor(public box: Box, attrs: { [k: string]: string } = {}) {
     this.attrs = attrs
   }
@@ -160,6 +163,59 @@ describe('shell nav focus (Station single scope)', () => {
       expect(focused()).toBe(p.above)
       expect(move('up')).toBe(false)
       expect(focused()).toBe(p.above)
+    } finally {
+      popScope(p.root as unknown as HTMLElement)
+    }
+  })
+})
+
+// ---- phone layout: content above, mini player bar, tab bar at the bottom ---------------------
+
+function phonePage(atEnd: boolean) {
+  const tab = (left: number, id: string, current = false) =>
+    new FakeEl(box(left, 740, 90, 60), current ? { 'data-f': '', 'aria-current': 'page', 'data-fk': id } : { 'data-f': '', 'data-fk': id })
+  const home = tab(0, 'home')
+  const search = tab(100, 'search', true)
+  const nav = new FakeEl(box(0, 740, 400, 60), { 'data-f-shell': '', 'data-f-group': 'nav' }).add(home, search)
+  const play = new FakeEl(box(10, 660, 60, 60), { 'data-f': '' })
+  const bar = new FakeEl(box(0, 650, 400, 80)).add(play)
+  const rows = [new FakeEl(box(10, 500, 380, 60), { 'data-f': '' }), new FakeEl(box(10, 570, 380, 60), { 'data-f': '' })]
+  // A row clipped below the visible area of the screen (stage ends at 650).
+  const clipped = new FakeEl(box(10, 655, 380, 60), { 'data-f': '' })
+  const screen = new FakeEl(box(0, 0, 400, 650), { 'data-vscroll': '' }).add(...rows, clipped)
+  screen.clientHeight = 650
+  screen.scrollHeight = 900
+  screen.scrollTop = atEnd ? 250 : 0
+  const root = new FakeEl(box(0, 0, 400, 800), { 'data-f-base': '' }).add(screen, bar, nav)
+  const doc = { activeElement: null as unknown, body: {}, querySelectorAll: (q: string) => root.querySelectorAll(q) }
+  ;(globalThis as unknown as { document: unknown }).document = doc
+  return { root, play, home, search, rows, clipped }
+}
+
+describe('phone bottom bar: Down from content', () => {
+  it('at the end of the screen, Down skips clipped rows for the mini player, then the tab bar', async () => {
+    const { pushScope, popScope, focusEl, move, focused } = await import('./focus')
+    const p = phonePage(true)
+    pushScope(p.root as unknown as HTMLElement)
+    try {
+      focusEl(p.rows[1] as unknown as HTMLElement)
+      expect(move('down')).toBe(true)
+      expect(focused()).toBe(p.play)
+      expect(move('down')).toBe(true)
+      expect(focused()).toBe(p.search) // the current tab
+    } finally {
+      popScope(p.root as unknown as HTMLElement)
+    }
+  })
+
+  it('before the end, Down still walks to the next row', async () => {
+    const { pushScope, popScope, focusEl, move, focused } = await import('./focus')
+    const p = phonePage(false)
+    pushScope(p.root as unknown as HTMLElement)
+    try {
+      focusEl(p.rows[1] as unknown as HTMLElement)
+      expect(move('down')).toBe(true)
+      expect(focused()).toBe(p.clipped)
     } finally {
       popScope(p.root as unknown as HTMLElement)
     }

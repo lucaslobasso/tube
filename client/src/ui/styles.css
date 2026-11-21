@@ -5,8 +5,6 @@
    opacity. Hover styles are gated behind html:not(.tv). */
 
 :root {
-  /* The player bar's height; the screen stage stops above it. */
-  --player-h: 7.6rem;
   --tile-w: 14rem;
   --hero-art: 18rem;
 }
@@ -22,7 +20,8 @@ h1, h2, p { margin: 0; }
 /* ---- layout: nav (nav.css) + stage + fixed player bar ----------------------------------- */
 
 .app { position: fixed; top: 0; left: 0; right: 0; bottom: 0; }
-.app-shell .app-stage { bottom: calc(var(--nav-offset-bottom) + var(--player-h)); }
+/* The player bar's height: nav.css reads --player-h so .app-stage stops above the bar. */
+.app-shell { --player-h: 7.6rem; }
 .screen {
   position: absolute;
   top: 0;
@@ -265,7 +264,8 @@ html:not(.tv) .ctl-play[aria-disabled="true"]:hover { background: var(--accent);
 /* ---- phones ----------------------------------------------------------------------------------- */
 
 @media (max-width: 599.98px) {
-  :root { --player-h: 6.4rem; --tile-w: 12.5rem; --hero-art: 16rem; }
+  :root { --tile-w: 12.5rem; --hero-art: 16rem; }
+  .app-shell { --player-h: 6.4rem; }
   html:not(.tv) .screen { padding-top: var(--s5); }
   html:not(.tv) .page-title { margin-bottom: var(--s4); font-size: var(--fs-xl); }
   html:not(.tv) .hero { display: block; }

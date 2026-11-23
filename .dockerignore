@@ -6,5 +6,7 @@
 client/dist
 client/dist-tizen
 dist-windows
-windows
+windows/**
+!windows/*/*.ico
+!windows/*/*.png
 *.wgt

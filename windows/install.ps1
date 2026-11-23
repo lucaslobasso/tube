@@ -3,7 +3,7 @@
   Installs (or updates, or removes) Tube for the current user, from dist-windows\Tube.
 
 .DESCRIPTION
-  Copies the bundle built by publish.ps1 to %LOCALAPPDATA%\Programs\Tube and adds a Start menu
+  Copies the app built by publish.ps1 to %LOCALAPPDATA%\Programs\Tube and adds a Start menu
   shortcut. An existing tube.json is kept. No admin rights needed.
 
   Coming from an old name (Station, or Tunebox before that): the old install is stopped, its settings and
@@ -31,6 +31,7 @@ $startLnk = Join-Path $programsDir 'Tube.lnk'
 $deskLnk = Join-Path $desktopDir 'Tube.lnk'
 
 function Stop-Tube([string]$dir = $dest, [string[]]$names = @('Tube', 'tube-server')) {
+  # tube-server: a bundled server left running by an old install.
   # Only processes that run from the install folder (not a dev build elsewhere).
   Get-Process $names -ErrorAction SilentlyContinue |
     Where-Object { $_.Path -and $_.Path.StartsWith($dir, [StringComparison]::OrdinalIgnoreCase) } |
@@ -58,12 +59,6 @@ function Move-FromOldName([string]$name, [string]$serverName) {
       New-Item -ItemType Directory -Force $dest | Out-Null
       Copy-Item $oldJson $newJson
     }
-    # yt-dlp.exe the user dropped next to the old exe keeps working.
-    $oldYtdlp = Join-Path $oldDest 'yt-dlp.exe'
-    if ((Test-Path $oldYtdlp) -and -not (Test-Path (Join-Path $dest 'yt-dlp.exe'))) {
-      New-Item -ItemType Directory -Force $dest | Out-Null
-      Copy-Item $oldYtdlp $dest
-    }
     Remove-Item -Recurse -Force $oldDest -ErrorAction SilentlyContinue
     Remove-Item (Join-Path $programsDir "$name.lnk"), (Join-Path $desktopDir "$name.lnk") -ErrorAction SilentlyContinue
     Write-Host "Migrated the old $name install ($oldDest) to $dest."
@@ -88,8 +83,9 @@ Stop-Tube
 New-Item -ItemType Directory -Force $dest | Out-Null
 $keep = Join-Path $dest 'tube.json'
 $saved = if (Test-Path $keep) { Get-Content -Raw $keep } else { $null }
-# Replace program files; leave yt-dlp.exe and settings the user may have put there.
+# Old bundles carried a server, the web client and yt-dlp: the server runs only in Docker now, so remove them.
 Remove-Item -Recurse -Force (Join-Path $dest 'server'), (Join-Path $dest 'web') -ErrorAction SilentlyContinue
+Remove-Item -Force (Join-Path $dest 'yt-dlp.exe'), (Join-Path $dest 'deno.exe') -ErrorAction SilentlyContinue
 Copy-Item -Recurse -Force (Join-Path $src '*') $dest
 if ($saved) { Set-Content -NoNewline -Path $keep -Value $saved }
 
@@ -102,8 +98,4 @@ foreach ($lnk in @($startLnk) + $(if ($DesktopShortcut) { @($deskLnk) } else { @
   $s.Save()
 }
 
-# Read PATH fresh: this shell may predate a `winget install yt-dlp`.
-$env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' + [Environment]::GetEnvironmentVariable('Path', 'User')
-$ytdlp = (Get-Command yt-dlp -ErrorAction SilentlyContinue) -or (Test-Path (Join-Path $dest 'yt-dlp.exe'))
-Write-Host "Installed to $dest (Start menu: Tube)." -ForegroundColor Green
-if (-not $ytdlp) { Write-Host 'yt-dlp was not found: songs will not play until you run  winget install yt-dlp.yt-dlp' -ForegroundColor Yellow }
+Write-Host "Installed to $dest (Start menu: Tube). The app needs the Tube server container (default http://localhost:7336)." -ForegroundColor Green

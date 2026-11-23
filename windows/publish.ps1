@@ -25,19 +25,6 @@ function Check($what) { if ($LASTEXITCODE -ne 0) { throw "$what failed (exit $LA
 Remove-Item -Recurse -Force $out -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Force $out | Out-Null
 
-Step 'Web client'
-Push-Location (Join-Path $root 'client')
-try {
-  if (-not (Test-Path node_modules)) { npm ci --no-fund --no-audit; Check 'npm ci' }
-  npm run build; Check 'client build'
-} finally { Pop-Location }
-Copy-Item -Recurse (Join-Path $root 'client\dist') (Join-Path $out 'web')
-
-Step 'Server (Native AOT)'
-dotnet publish (Join-Path $root 'server\Tube.Server') -c Release -r win-x64 -o (Join-Path $out 'server') --nologo
-Check 'server publish'
-Get-ChildItem (Join-Path $out 'server') -Include *.pdb, *.staticwebassets.*.json -Recurse | Remove-Item
-
 Step 'Windows app'
 dotnet publish (Join-Path $root 'windows\Tube.Windows') -c Release -o $out --nologo -p:Version=$version
 Check 'app publish'
@@ -47,15 +34,10 @@ $json = Join-Path $out 'tube.json'
 if (-not (Test-Path $json)) {
   @'
 {
-  // Empty: Tube starts its own server. Or point it at one elsewhere, e.g. "http://192.168.1.20:7336".
+  // Address of the Tube server (the Docker container). Empty: http://localhost:7336.
   "server": "",
-  "port": 7336,
-  // Empty: yt-dlp.exe next to Tube.exe, else yt-dlp on PATH.
-  "ytDlp": "",
   // true: closing the window keeps the music playing in the tray.
   "closeToTray": false,
-  // Path to a YouTube Music cookies.txt for the bundled server (signs in; see the README). Empty: no account.
-  "cookies": "",
   // true: low consumption (lower audio quality, smaller art, no preloading, less memory while hidden).
   "lowConsumption": false
 }

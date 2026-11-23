@@ -49,7 +49,7 @@ export function Settings(props: { active: boolean }) {
                   <span class="kv-key">Playback</span>
                   {i.extractor
                     ? <span class="kv-val status-ok"><Icon name="check-circle" />Ready</span>
-                    : <span class="kv-val"><ErrorText text="yt-dlp is missing on the server, so songs cannot play. See the README." /></span>}
+                    : <span class="kv-val"><ErrorText text="The server has no yt-resolver (TUBE_RESOLVER_URL), so songs cannot play. See the README." /></span>}
                 </div>
               </div>
             )}

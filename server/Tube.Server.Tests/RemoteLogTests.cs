@@ -101,6 +101,16 @@ public class RemoteLogApiTests : IDisposable
 
     private static StringContent Json(string body) => new(body, Encoding.UTF8, "application/json");
 
+    [Theory]
+    [InlineData("/api/stream/IluRBvnYMoY")]
+    [InlineData("/api/prepare/IluRBvnYMoY")]
+    public async Task Audio_is_503_without_yt_resolver(string path)
+    {
+        var res = await _http.GetAsync(path);
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, res.StatusCode);
+        Assert.Contains("yt-resolver is not configured (TUBE_RESOLVER_URL)", await res.Content.ReadAsStringAsync());
+    }
+
     [Fact]
     public async Task Post_writes_tvlog_lines_without_any_login()
     {
@@ -180,7 +190,6 @@ public sealed class TubeApp : WebApplicationFactory<Program>
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseSetting("TUBE_WEB", WebDir);
-        builder.UseSetting("TUBE_YTDLP", "yt-dlp-does-not-exist");
     }
 
     protected override void Dispose(bool disposing)

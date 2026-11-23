@@ -6,7 +6,7 @@ using Microsoft.Web.WebView2.WinForms;
 namespace Tube.Windows;
 
 /// <summary>
-/// The window: a WebView2 showing the Tube web client served by the Tube server, and a
+/// The window: a WebView2 showing the Tube web client served by the Tube server (Docker), and a
 /// tray icon with playback controls. Media keys and the Windows media overlay come from the
 /// page's Media Session, which WebView2 forwards to Windows.
 /// </summary>
@@ -19,7 +19,7 @@ public sealed class MainForm : Form
     const string BgCss = "#0e1015", TextCss = "#ecebe8", MutedCss = "#8b919d", AccentCss = "#ff5a52", OnAccentCss = "#1a0605";
 
     readonly Settings settings;
-    readonly ServerHost server;
+    readonly ServerClient server;
     readonly WebView2 web = new() { Dock = DockStyle.Fill, DefaultBackgroundColor = Bg };
     readonly NotifyIcon tray;
     readonly ToolStripMenuItem playItem;
@@ -30,7 +30,7 @@ public sealed class MainForm : Form
     bool low;
     bool quitting;
 
-    public MainForm(Settings settings, ServerHost server)
+    public MainForm(Settings settings, ServerClient server)
     {
         this.settings = settings;
         this.server = server;
@@ -152,10 +152,10 @@ public sealed class MainForm : Form
 
     async Task Connect()
     {
-        web.CoreWebView2.NavigateToString(Page("Starting Tube...", null));
+        web.CoreWebView2.NavigateToString(Page("Connecting to Tube...", null));
         var error = await server.Ensure();
         if (error is null) web.CoreWebView2.Navigate(server.Url + "/");
-        else web.CoreWebView2.NavigateToString(Page("Tube could not reach its server", error));
+        else web.CoreWebView2.NavigateToString(Page("Tube could not reach the server", error));
     }
 
     void OnMessage(object? sender, CoreWebView2WebMessageReceivedEventArgs e)

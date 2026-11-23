@@ -73,9 +73,6 @@ public sealed class Account(string? path, TimeProvider? clock = null)
 
     public void MarkOk() => expired = false;
 
-    /// <summary>The cookies file for yt-dlp (in-process resolver), or null when not signed in.</summary>
-    public string? CookiesFile => SignedIn ? path : null;
-
     static string ReadShared(string p)
     {
         using var fs = new FileStream(p, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);

@@ -37,8 +37,7 @@ static class Program
         Directory.CreateDirectory(DataDir);
         ApplicationConfiguration.Initialize();
         var settings = Settings.Load();
-        using var server = new ServerHost(settings);
-        Application.Run(new MainForm(settings, server));
+        Application.Run(new MainForm(settings, new ServerClient(settings)));
     }
 }
 

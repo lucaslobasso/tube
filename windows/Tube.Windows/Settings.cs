@@ -8,20 +8,11 @@ namespace Tube.Windows;
 /// </summary>
 public sealed class Settings
 {
-    /// <summary>A Tube server elsewhere (e.g. "http://192.168.1.20:7336"). Empty: start the bundled one.</summary>
+    /// <summary>Address of the Tube server (the Docker container). Empty: http://localhost:7336.</summary>
     public string Server { get; set; } = "";
-
-    /// <summary>Port of the bundled server.</summary>
-    public int Port { get; set; } = 7336;
-
-    /// <summary>Path to yt-dlp for the bundled server. Empty: yt-dlp.exe next to Tube.exe, else PATH.</summary>
-    public string YtDlp { get; set; } = "";
 
     /// <summary>Closing the window hides it to the tray and the music keeps playing.</summary>
     public bool CloseToTray { get; set; }
-
-    /// <summary>Path to a YouTube Music cookies.txt for the bundled server (TUBE_COOKIES). Empty: no account.</summary>
-    public string Cookies { get; set; } = "";
 
     /// <summary>Low consumption mode: lower audio quality, smaller artwork, no preloading, less memory while hidden. Toggled from the tray, Settings or this file (watched).</summary>
     public bool LowConsumption { get; set; }

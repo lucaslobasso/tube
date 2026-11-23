@@ -1,11 +1,11 @@
 using System.Diagnostics;
 
-namespace Station.Windows;
+namespace Tube.Windows;
 
 /// <summary>
-/// Starts the bundled station-server.exe (server\ next to Station.exe) when no other server is
-/// configured, and stops it when the app exits. If a Station server already answers on the port
-/// (started by hand, or a second Station window), that one is used instead.
+/// Starts the bundled tube-server.exe (server\ next to Tube.exe) when no other server is
+/// configured, and stops it when the app exits. If a Tube server already answers on the port
+/// (started by hand, or a second Tube window), that one is used instead.
 /// </summary>
 public sealed class ServerHost : IDisposable
 {
@@ -24,8 +24,9 @@ public sealed class ServerHost : IDisposable
         try
         {
             var body = await Http.GetStringAsync(url + "/api/info");
-            // "tunebox" is the former name, so an older server still counts.
-            return body.Contains("\"station\"", StringComparison.Ordinal) || body.Contains("\"tunebox\"", StringComparison.Ordinal);
+            // "station" and "tunebox" are former names (deprecated), so an older server still counts.
+            return body.Contains("\"tube\"", StringComparison.Ordinal) || body.Contains("\"station\"", StringComparison.Ordinal)
+                || body.Contains("\"tunebox\"", StringComparison.Ordinal);
         }
         catch { return false; }
     }
@@ -34,9 +35,9 @@ public sealed class ServerHost : IDisposable
     public async Task<string?> Ensure()
     {
         if (await Answers(Url)) return null;
-        if (settings.Server.Length > 0) return $"The Station server at {Url} does not answer.";
+        if (settings.Server.Length > 0) return $"The Tube server at {Url} does not answer.";
 
-        var exe = Path.Combine(Settings.Dir, "server", "station-server.exe");
+        var exe = Path.Combine(Settings.Dir, "server", "tube-server.exe");
         if (!File.Exists(exe)) return $"The bundled server is missing ({exe}).";
 
         if (process is null || process.HasExited)
@@ -49,10 +50,11 @@ public sealed class ServerHost : IDisposable
                 RedirectStandardError = true,
                 WorkingDirectory = Path.GetDirectoryName(exe)!,
             };
-            psi.Environment["STATION_PORT"] = settings.Port.ToString();
-            psi.Environment["STATION_WEB"] = Path.Combine(Settings.Dir, "web");
+            psi.Environment["TUBE_PORT"] = settings.Port.ToString();
+            psi.Environment["TUBE_WEB"] = Path.Combine(Settings.Dir, "web");
             var ytdlp = settings.YtDlp.Length > 0 ? settings.YtDlp : Path.Combine(Settings.Dir, "yt-dlp.exe");
-            if (settings.YtDlp.Length > 0 || File.Exists(ytdlp)) psi.Environment["STATION_YTDLP"] = ytdlp;
+            if (settings.YtDlp.Length > 0 || File.Exists(ytdlp)) psi.Environment["TUBE_YTDLP"] = ytdlp;
+            if (settings.Cookies.Length > 0) psi.Environment["TUBE_COOKIES"] = settings.Cookies;
             try
             {
                 process = Process.Start(psi);

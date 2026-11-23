@@ -1,5 +1,5 @@
-/* Station on transit-ui. Loaded after transit-ui's fonts, tokens, accent (Station red), base
-   components and shell nav (main.tsx); this file only adds Station's own pieces, on tokens.
+/* Tube on transit-ui. Loaded after transit-ui's fonts, tokens, accent (the "station" red, until
+   transit-ui renames the app), base components and shell nav (main.tsx); this file only adds Tube's own pieces, on tokens.
    Root sizing comes from tokens.css. Chromium 63 (Tizen 5.0) rules: no flex gap, inset, clamp,
    aspect-ratio, :is, :focus-visible; env() only inside @supports. Animate only transform and
    opacity. Hover styles are gated behind html:not(.tv). */
@@ -57,7 +57,7 @@ h1, h2, p { margin: 0; }
 .stale { opacity: 0.5; transition: opacity var(--dur-2) var(--ease-out); }
 .loader-mark { display: none; }
 
-/* Inline errors: danger colour plus an icon (Station's accent is red too). */
+/* Inline errors: danger colour plus an icon (Tube's accent is red too). */
 .error-text .icon { width: 1.15em; height: 1.15em; margin: -0.15em 0.4em 0 0; }
 .empty-compact { padding-top: var(--s5); padding-bottom: var(--s5); }
 .empty-start { padding-top: var(--s6); }
@@ -284,3 +284,14 @@ html:not(.tv) .ctl-play[aria-disabled="true"]:hover { background: var(--accent);
 @media (prefers-reduced-motion: reduce) {
   .stale { transition: none; }
 }
+
+/* ---- account (signed in): row menu button, Now playing actions, sheets ------------------------ */
+.track-more { flex: none; margin-left: var(--s2); }
+.list-item:focus .track-more .icon { color: var(--on-accent); }
+.now-actions { margin-top: var(--s1); }
+.section-actions { margin-bottom: var(--s3); }
+.sheet-row.is-on > .icon { color: var(--accent); }
+.sheet-row.is-on:focus > .icon { color: var(--on-accent); }
+.picker-art { width: 4rem; height: 4rem; border-radius: var(--r-sm); overflow: hidden; }
+.picker-new { padding: var(--s2) var(--s2) var(--s3); }
+.picker-actions { margin-top: var(--s3); }

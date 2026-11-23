@@ -1,16 +1,16 @@
-# Station
+# Tube
 
 A small, fast YouTube Music player for Windows and Samsung TVs (Tizen 5.0 and 5.5).
 
-Search, browse home, albums, playlists and artists, and play with an endless radio after your pick, like YouTube Music does. No account, no ads, no video. The TV app is a 15 KB (gzipped) script that runs well on 2019 and 2020 Samsung TVs.
+Search, browse home, albums, playlists and artists, and play with an endless radio after your pick, like YouTube Music does. No ads, no video. Works without an account; with your YouTube Music account (optional, see [Account](#youtube-music-account)) you get your own Home, a Library tab, likes and playlists. The TV app is a small script (about 26 KB gzipped) meant for 2019 and 2020 Samsung TVs.
 
-> Unofficial. Station uses YouTube Music's private web API and [yt-dlp](https://github.com/yt-dlp/yt-dlp). It is for personal use, is not affiliated with Google or YouTube, and can break when YouTube changes things.
+> Unofficial. Tube uses YouTube Music's private web API and [yt-dlp](https://github.com/yt-dlp/yt-dlp). It is for personal use, is not affiliated with Google or YouTube, and can break when YouTube changes things.
 
 ## How it fits together
 
 ```
  Windows app (WebView2) ─┐
- Samsung TV app ─────────┼──>  Station server  ──>  YouTube Music (search, pages)
+ Samsung TV app ─────────┼──>  Tube server  ──>  YouTube Music (search, pages)
  any browser ────────────┘     (port 7336)     ──>  yt-dlp ──> audio stream
 ```
 
@@ -18,7 +18,7 @@ The apps never talk to YouTube directly. The server does the YouTube work: it re
 
 ## Requirements
 
-- **Server:** Windows (the Windows app bundles it) or anything that runs .NET 11. Plus **yt-dlp**: `winget install yt-dlp.yt-dlp`, or put `yt-dlp.exe` next to `Station.exe`.
+- **Server:** Windows (the Windows app bundles it) or anything that runs .NET 11. Plus **yt-dlp**: `winget install yt-dlp.yt-dlp`, or put `yt-dlp.exe` next to `Tube.exe`.
 - **Windows app:** Windows 10 or 11 with the .NET 11 Desktop Runtime. WebView2 ships with Windows 11.
 - **TV:** a Samsung TV on Tizen 5.0 or newer, Tizen Studio on a PC, and Developer Mode on the TV. See [client/shells/tizen/README.md](client/shells/tizen/README.md).
 
@@ -26,30 +26,30 @@ The apps never talk to YouTube directly. The server does the YouTube work: it re
 
 ### Server in Docker (recommended for the TV)
 
-The compose file runs two containers: the Station server (a slim image with no yt-dlp) and the shared [yt-resolver](https://github.com/lucaslobasso/yt-resolver) sidecar, which carries yt-dlp (updated on every start), Deno and ffmpeg and does the audio work. Clone yt-resolver next to this repo (or set `YT_RESOLVER_REPO` to its folder); compose builds it from there. If you already run yt-resolver for Reel, remove the `yt-resolver` service and `depends_on` from the compose file and set `STATION_RESOLVER_URL` to that instance.
+The compose file runs two containers: the Tube server (a slim image with no yt-dlp) and the shared [yt-resolver](https://github.com/lucaslobasso/yt-resolver) sidecar, which carries yt-dlp (updated on every start), Deno and ffmpeg and does the audio work. Clone yt-resolver next to this repo (or set `YT_RESOLVER_REPO` to its folder); compose builds it from there. If you already run yt-resolver for Terminal, remove the `yt-resolver` service and `depends_on` from the compose file and set `TUBE_RESOLVER_URL` to that instance.
 
 ```
 docker compose -f docker/compose.yaml up -d --build
 ```
 
-Then point the TV app at this machine's IP, and in the Windows app set `"server": "http://localhost:7336"` in `station.json` so it uses the container instead of its bundled server. When playback breaks after a YouTube change, `docker restart yt-resolver` updates yt-dlp. Settings go in `docker/compose.yaml` (or a `.env` next to it): `STATION_REGION`, `STATION_LANG`, `STATION_PORT`, `YTR_PORT`, `YTR_TOKEN` (optional shared secret), `YTR_UPDATE_YTDLP`, `YT_RESOLVER_REPO`. The Windows app is unchanged: it still bundles the server and runs yt-dlp in-process.
+Then point the TV app at this machine's IP, and in the Windows app set `"server": "http://localhost:7336"` in `tube.json` so it uses the container instead of its bundled server. When playback breaks after a YouTube change, `docker restart yt-resolver` updates yt-dlp. Settings go in `docker/compose.yaml` (or a `.env` next to it): `TUBE_REGION`, `TUBE_LANG`, `TUBE_PORT`, `YTR_PORT`, `YTR_TOKEN` (optional shared secret), `YTR_UPDATE_YTDLP`, `YT_RESOLVER_REPO`, and for the account `TUBE_ACCOUNT_DIR` and `TUBE_ACCOUNT_TOKEN` (see below). The Windows app is unchanged: it still bundles the server and runs yt-dlp in-process.
 
-CI builds and smoke-tests the image on every push and publishes `ghcr.io/lucaslobasso/station:latest` from `main` (private: `docker login ghcr.io` before pulling).
+CI builds and smoke-tests the image on every push and publishes `ghcr.io/lucaslobasso/tube:latest` from `main` (private: `docker login ghcr.io` before pulling).
 
 ### Windows
 
 1. Install yt-dlp: `winget install yt-dlp.yt-dlp`.
-2. Build and install: `pwsh windows/publish.ps1; pwsh windows/install.ps1` (to `%LOCALAPPDATA%\Programs\Station`, with a Start menu shortcut; add `-DesktopShortcut` for one on the desktop, `-Uninstall` to remove). Or unzip `Station-<version>-win-x64.zip` anywhere.
-3. Run Station. It starts its own server in the background and stops it when you quit.
+2. Build and install: `pwsh windows/publish.ps1; pwsh windows/install.ps1` (to `%LOCALAPPDATA%\Programs\Tube`, with a Start menu shortcut; add `-DesktopShortcut` for one on the desktop, `-Uninstall` to remove). Or unzip `Tube-<version>-win-x64.zip` anywhere.
+3. Run Tube. It starts its own server in the background and stops it when you quit.
 
-Windows asks once whether `station-server` may use the network. Allow it on private networks if the TV should use this PC's server.
+Windows asks once whether `tube-server` may use the network. Allow it on private networks if the TV should use this PC's server.
 
 ### Samsung TV
 
-Follow [client/shells/tizen/README.md](client/shells/tizen/README.md) to build and install `Station.wgt`. On first start, type the IP of the PC running the server. The TV can use the Windows app's server while the app is open, or a server you run on its own:
+Follow [client/shells/tizen/README.md](client/shells/tizen/README.md) to build and install `Tube.wgt`. On first start, type the IP of the PC running the server. The TV can use the Windows app's server while the app is open, or a server you run on its own:
 
 ```
-server\station-server.exe          (from the Windows bundle; or `dotnet run` in server/)
+server\tube-server.exe          (from the Windows bundle; or `dotnet run` in server/)
 ```
 
 ### Any browser
@@ -58,55 +58,80 @@ Open `http://<server>:7336/`. The server serves the same web client.
 
 ## Settings
 
-Windows app, `station.json` next to `Station.exe` (comments allowed):
+Windows app, `tube.json` next to `Tube.exe` (comments allowed):
 
 | Key | Default | What it does |
 |---|---|---|
 | `server` | `""` | Use a server elsewhere, e.g. `"http://192.168.1.20:7336"`. Empty starts the bundled one. |
 | `port` | `7336` | Port of the bundled server. |
-| `ytDlp` | `""` | Path to yt-dlp. Empty: `yt-dlp.exe` next to `Station.exe`, else PATH. |
+| `ytDlp` | `""` | Path to yt-dlp. Empty: `yt-dlp.exe` next to `Tube.exe`, else PATH. |
 | `closeToTray` | `false` | Closing the window keeps the music playing in the tray. |
+| `cookies` | `""` | Path to a YouTube Music `cookies.txt` for the bundled server (`TUBE_COOKIES`). Empty: no account. |
 | `lowConsumption` | `false` | Low consumption mode (see below). The file is watched: editing it switches the mode live. The tray menu and the Settings screen write it too (a text edit, comments are kept). |
 
-**Low consumption** (Settings screen, tray menu in the Windows app, or `lowConsumption` in `station.json`): for gaming while music plays. Audio comes from the smallest AAC stream (itag 139, about 48 kbps, `q=low` on `/api/stream` and `/api/prepare`; the yt-resolver sidecar needs `kind=audio&q=low` support), artwork is requested at half size, the next track is not preloaded, and screens you left are unmounted. In the Windows app, WebView2 is also asked to trim memory while the window is minimized or hidden (never suspended, so the music keeps playing). It applies from the next track; the current one is never interrupted. The web setting is stored per browser (`station:low`); in the Windows app `station.json` wins.
+**Low consumption** (Settings screen, tray menu in the Windows app, or `lowConsumption` in `tube.json`): for gaming while music plays. Audio comes from the smallest AAC stream (itag 139, about 48 kbps, `q=low` on `/api/stream` and `/api/prepare`; the yt-resolver sidecar needs `kind=audio&q=low` support), artwork is requested at half size, the next track is not preloaded, and screens you left are unmounted. In the Windows app, WebView2 is also asked to trim memory while the window is minimized or hidden (never suspended, so the music keeps playing). It applies from the next track; the current one is never interrupted. The web setting is stored per browser (`tube:low`); in the Windows app `tube.json` wins.
 
 Server, environment variables:
 
 | Variable | Default | What it does |
 |---|---|---|
-| `STATION_PORT` | `7336` | Port to listen on (all interfaces). |
-| `STATION_YTDLP` | `yt-dlp` | yt-dlp command or path (in-process mode). |
-| `STATION_RESOLVER_URL` | (unset) | Base URL of a yt-resolver, e.g. `http://yt-resolver:7340`. When set, audio comes from it and yt-dlp is not run in the server (the Docker setup). Unset: yt-dlp runs in-process (the Windows app). |
-| `STATION_RESOLVER_TOKEN` | (unset) | Sent as `X-Resolver-Token` when the resolver has `YTR_TOKEN` set. |
-| `STATION_LANG` | `en` | Language of titles and shelves. |
-| `STATION_REGION` | (from IP) | Two-letter region for charts and home, e.g. `AR`. |
-| `STATION_WEB` | `web` next to the server | Folder of the web client it serves. |
-| `STATION_YTDLP_CLIENTS` | `default,-tv_samsung,-tv,-tv_simply` | yt-dlp's YouTube clients (`player_client`); `none` lets yt-dlp choose. The TV clients are left out because their audio URLs are refused to anything but yt-dlp's own downloader. |
-| `STATION_CLIENT_VERSION` | built in | WEB_REMIX client version sent to YouTube; bump it if YouTube starts refusing requests. |
+| `TUBE_PORT` | `7336` | Port to listen on (all interfaces). |
+| `TUBE_YTDLP` | `yt-dlp` | yt-dlp command or path (in-process mode). |
+| `TUBE_RESOLVER_URL` | (unset) | Base URL of a yt-resolver, e.g. `http://yt-resolver:7340`. When set, audio comes from it and yt-dlp is not run in the server (the Docker setup). Unset: yt-dlp runs in-process (the Windows app). |
+| `TUBE_RESOLVER_TOKEN` | (unset) | Sent as `X-Resolver-Token` when the resolver has `YTR_TOKEN` set. |
+| `TUBE_LANG` | `en` | Language of titles and shelves. |
+| `TUBE_REGION` | (from IP) | Two-letter region for charts and home, e.g. `AR`. |
+| `TUBE_WEB` | `web` next to the server | Folder of the web client it serves. |
+| `TUBE_YTDLP_CLIENTS` | `default,-tv_samsung,-tv,-tv_simply` | yt-dlp's YouTube clients (`player_client`); `none` lets yt-dlp choose. The TV clients are left out because their audio URLs are refused to anything but yt-dlp's own downloader. |
+| `TUBE_CLIENT_VERSION` | built in | WEB_REMIX client version sent to YouTube; bump it if YouTube starts refusing requests. |
+| `TUBE_COOKIES` | (unset) | Path to a YouTube Music `cookies.txt` (Netscape format). Read only, re-read when it changes. See [Account](#youtube-music-account). |
+| `TUBE_RESOLVER_ACCOUNT_TOKEN` | (unset) | Sent as `X-Resolver-Account` while signed in, so yt-resolver resolves audio with the account too. Must equal the resolver's `YTR_ACCOUNT_TOKEN`. |
 
 The TV app stores its server address on the TV (Settings screen).
 
-### Formerly Tunebox
+### YouTube Music account
 
-Station was called Tunebox until v0.1.0. Deprecated compatibility, to be dropped later: the server still reads `TUNEBOX_*` when the matching `STATION_*` variable is unset (the compose file only reads `STATION_*` from `.env`, so rename those); the web client and the Windows app accept servers that report the old name; the web client moves its saved `tunebox:*` settings to `station:*`; the Windows app moves `%LOCALAPPDATA%\Tunebox` to `%LOCALAPPDATA%\Station` and renames `tunebox.json` to `station.json`; `windows/install.ps1` removes an old `Programs\Tunebox` install and its shortcuts (keeping its settings).
+Optional. The account lives on the server (all apps that use it share it); the apps never see the cookies.
+
+1. Open a private (incognito) browser window and sign in at music.youtube.com.
+2. Export the cookies of that window as `cookies.txt` in Netscape format (any "cookies.txt" browser extension), then close the window without signing out (signing out ends the session the cookies belong to).
+3. Save the file where the server reads it: `TUBE_COOKIES`; in Docker, `docker/account/cookies.txt` (or `TUBE_ACCOUNT_DIR`), mounted read-only into both containers, and set `TUBE_ACCOUNT_TOKEN` in `.env` to a long random string so yt-resolver also plays with the account. In the Windows app, `"cookies"` in `tube.json`. The file must be readable by the container user.
+4. No restart needed: the server re-reads the file when it changes. Settings → Account shows "Signed in as ...".
+
+Signed in: Home is your personalized feed, a **Library** tab shows your liked songs, playlists, albums, artists and recent plays, Now playing and each track's menu (the `⋮` button, or Right from a row) have Like, Dislike and Add to playlist (pick a playlist or create a private one), and audio is fetched with the account (Premium quality, age-restricted songs). When YouTube refuses the cookies (they expire, or you signed out), the server carries on anonymously, Settings says "Sign-in expired" and the apps show a one-time note: export the cookies again.
+
+Security: anyone who can reach the server can use the account (browse the library, like, add to playlists). Keep it on your LAN. Requests that change the account need a JSON body and come only from the server's own page, the TV app or a local dev server.
+
+### Formerly Station (and Tunebox)
+
+Tube was called Station until v0.1.0, and Tunebox before that. Deprecated compatibility, to be dropped later:
+
+- Server: `TUBE_*` variables fall back to `STATION_*`, then `TUNEBOX_*` (`Options.Get`). The compose file only reads `TUBE_*` from `.env`, so rename those.
+- Server name: the web client (Connect) and the Windows app (`ServerHost`) accept servers whose `/api/info` name is `tube`, `station` or `tunebox`.
+- Web client: saved `station:*` and `tunebox:*` settings move to `tube:*` (`store.ts` `migrateOldKeys`).
+- Windows app: `%LOCALAPPDATA%\Station` (or `\Tunebox`) moves to `%LOCALAPPDATA%\Tube`; `station.json` (or `tunebox.json`) is renamed to `tube.json`.
+- `windows/install.ps1`: `Move-FromStation` and `Move-FromTunebox` stop the old app, copy its settings (and a `yt-dlp.exe` next to it), move its data folder, and remove the old `Programs\Station` / `Programs\Tunebox` install and its shortcuts.
+- Still named `station` for now: the vendored transit-ui brand (accent, mark, icons, `windows/Station.Windows/station.ico` and `tray*`, which the Windows project references from there) until transit-ui renames the app and syncs it.
 
 ## Using it
 
 - **Search**: songs, artists, albums and playlists. Playing a song starts its radio.
 - **Album / playlist**: Play, Shuffle, or pick a track.
 - **Artist**: top songs, albums, singles, related artists, and the artist's Radio.
-- **Now playing**: cover, progress, shuffle the rest of the queue, repeat (off, all, one), and two tabs: Up next (the queue) and Album (the playing song's album; pick a track to play the album from there).
-- When a list ends, Station carries on with a radio from the last track.
+- **Now playing**: cover, progress, shuffle the rest of the queue, repeat (off, all, one), and two tabs: Up next (the queue) and Album (the playing song's album; pick a track to play the album from there). Signed in: Like, Dislike, Add to playlist.
+- **Library** (signed in): liked songs (Play, Shuffle, or the whole list), playlists, albums, artists, recently played.
+- When a list ends, Tube carries on with a radio from the last track.
 - **Windows**: keyboard media keys, the Windows volume overlay and Bluetooth headset buttons control playback. The tray icon has Play/Pause, Next and Previous. Space toggles play; arrow keys move like on the TV.
 
 ## Troubleshooting
 
 | Problem | Fix |
 |---|---|
-| Songs do not play, Settings says yt-dlp is missing | Install yt-dlp (`winget install yt-dlp.yt-dlp`) or set `ytDlp` / `STATION_YTDLP`. |
+| Songs do not play, Settings says yt-dlp is missing | Install yt-dlp (`winget install yt-dlp.yt-dlp`) or set `ytDlp` / `TUBE_YTDLP`. |
 | Songs stopped playing after working before | YouTube changed something. Update yt-dlp: `winget upgrade yt-dlp.yt-dlp` or `yt-dlp -U`. |
-| Search and home fail with a 502 | YouTube refused the API call. Try again later, or set a newer `STATION_CLIENT_VERSION`. |
-| The TV cannot connect | Check the PC's IP, that the server runs, and that Windows Firewall allows `station-server` on private networks. |
+| Search and home fail with a 502 | YouTube refused the API call. Try again later, or set a newer `TUBE_CLIENT_VERSION`. |
+| The TV cannot connect | Check the PC's IP, that the server runs, and that Windows Firewall allows `tube-server` on private networks. |
+| "YouTube Music sign-in expired" | The cookies were refused. Export `cookies.txt` again (step 2 above) and replace the file; no restart needed. |
 | The first song takes a few seconds | Normal: yt-dlp resolves it. The next track is resolved ahead, so it starts at once. |
 
 ## Development
@@ -119,14 +144,14 @@ cd client && npm run build:tizen             # TV build + Chromium 63 compatibil
 pwsh windows/publish.ps1                     # Windows bundle in dist-windows/
 ```
 
-Run the server from source with `cd server && dotnet run --project Station.Server` (set `STATION_WEB=../client/dist` to also serve the web client).
+Run the server from source with `cd server && dotnet run --project Tube.Server` (set `TUBE_WEB=../client/dist` to also serve the web client).
 
-When a YouTube response shape changes, capture a fresh response, put it gzipped in `server/Station.Server.Tests/Fixtures/`, and the parser tests show what broke.
+When a YouTube response shape changes, capture a fresh response, put it gzipped in `server/Tube.Server.Tests/Fixtures/`, and the parser tests show what broke.
 
 ## Layout
 
-- `server/`: .NET 11 Native AOT server (`Station.Server`) and its tests.
+- `server/`: .NET 11 Native AOT server (`Tube.Server`) and its tests.
 - `client/`: TypeScript + Preact web client, one UI for Windows, TV and browsers. `shells/tizen/` packages it for TVs.
 - `windows/`: the Windows app (WinForms + WebView2), `publish.ps1` and `install.ps1`.
-- `docker/`: `Dockerfile` (web client + AOT server on a slim runtime image), `compose.yaml` (Station + yt-resolver).
+- `docker/`: `Dockerfile` (web client + AOT server on a slim runtime image), `compose.yaml` (Tube + yt-resolver).
 - `.github/workflows/ci.yml`: tests, TV build, image build and smoke test; pushes the image from `main` and `v*` tags.

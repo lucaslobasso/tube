@@ -1,10 +1,10 @@
 using System.Net;
 using System.Text.Json;
 
-namespace Station.Server;
+namespace Tube.Server;
 
 /// <summary>
-/// Audio through a shared yt-resolver sidecar (STATION_RESOLVER_URL) instead of an in-process
+/// Audio through a shared yt-resolver sidecar (TUBE_RESOLVER_URL) instead of an in-process
 /// yt-dlp. The sidecar resolves, caches, re-resolves expired URLs and proxies the bytes in chunks;
 /// this class warms it and passes the player's request through.
 /// </summary>
@@ -12,11 +12,17 @@ public sealed class RemoteResolver
 {
     readonly HttpClient http;
     readonly string token;
+    readonly string accountToken;
+    readonly Account? account;
     (DateTimeOffset At, bool Value) info;
 
-    public RemoteResolver(string baseUrl, string? token)
+    /// <param name="accountToken">TUBE_RESOLVER_ACCOUNT_TOKEN: sent as X-Resolver-Account while signed in, so the
+    /// sidecar resolves with its copy of the account's cookies (Premium, age-restricted).</param>
+    public RemoteResolver(string baseUrl, string? token, string? accountToken = null, Account? account = null)
     {
         this.token = token ?? "";
+        this.accountToken = accountToken ?? "";
+        this.account = account;
         http = new HttpClient(new SocketsHttpHandler
         {
             AutomaticDecompression = DecompressionMethods.None,
@@ -30,8 +36,14 @@ public sealed class RemoteResolver
     {
         var req = new HttpRequestMessage(method, path);
         if (token.Length > 0) req.Headers.TryAddWithoutValidation("X-Resolver-Token", token);
+        if (UseAccount) req.Headers.TryAddWithoutValidation("X-Resolver-Account", accountToken);
         return req;
     }
+
+    /// <summary>Whether requests carry X-Resolver-Account: an account token is configured and the account is signed in.</summary>
+    internal bool UseAccount => accountToken.Length > 0 && account is { SignedIn: true };
+
+    internal HttpRequestMessage RequestFor(string path) => Request(HttpMethod.Get, path);
 
     /// <summary>Warms the sidecar's cache for a track. Failures are ignored; play will report them.</summary>
     public void Prepare(string id, bool low = false) => _ = Warm(id, low);
@@ -81,7 +93,7 @@ public sealed class RemoteResolver
             if (ctx.Request.Headers.TryGetValue(name, out var v)) req.Headers.TryAddWithoutValidation(name, v.ToString());
 
         using var res = await http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ctx.RequestAborted);
-        if (res.StatusCode == HttpStatusCode.Unauthorized) throw new ResolveException("yt-resolver refused the token (STATION_RESOLVER_TOKEN)");
+        if (res.StatusCode == HttpStatusCode.Unauthorized) throw new ResolveException("yt-resolver refused the token (TUBE_RESOLVER_TOKEN)");
         if (res.StatusCode >= HttpStatusCode.InternalServerError || res.StatusCode == HttpStatusCode.BadRequest)
             throw new ResolveException($"yt-resolver answered {(int)res.StatusCode}");
 

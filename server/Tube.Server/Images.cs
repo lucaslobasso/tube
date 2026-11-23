@@ -1,4 +1,4 @@
-namespace Station.Server;
+namespace Tube.Server;
 
 public sealed record Image(byte[] Bytes, string ContentType);
 

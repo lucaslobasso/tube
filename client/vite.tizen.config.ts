@@ -19,7 +19,7 @@ export default defineConfig({
     lib: {
       entry: 'src/main.tsx',
       formats: ['iife'],
-      name: 'Station',
+      name: 'Tube',
       fileName: () => 'app.js',
       cssFileName: 'app',
     },

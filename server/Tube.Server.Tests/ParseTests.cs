@@ -1,7 +1,7 @@
 using System.IO.Compression;
 using System.Text.Json;
 
-namespace Station.Server.Tests;
+namespace Tube.Server.Tests;
 
 // Fixtures are real WEB_REMIX responses captured on 2026-11-18 (gzipped). When YouTube changes a
 // shape, capture a fresh response, drop it in Fixtures/ and these tests show what broke.

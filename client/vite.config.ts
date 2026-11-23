@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs'
 // One version source: package.json.
 const version = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')).version as string
 
-// Web build: served by the Station server (STATION_WEB) and shown by the Windows app.
+// Web build: served by the Tube server (TUBE_WEB) and shown by the Windows app.
 // `npm run dev` proxies /api to a server on localhost:7336.
 export default defineConfig({
   plugins: [preact()],

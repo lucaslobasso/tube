@@ -70,7 +70,7 @@ describe('pickNext vertical choices', () => {
   })
 })
 
-// ---- shell nav (transit-ui focus-shell) on Station's single app scope ----------------------
+// ---- shell nav (transit-ui focus-shell) on Tube's single app scope ----------------------
 
 /** Just enough DOM for focus.ts: attribute selectors only, boxes given by hand. */
 class FakeEl {
@@ -131,7 +131,7 @@ function shellPage() {
   return { root, nav, home, search, settings, tiles, above }
 }
 
-describe('shell nav focus (Station single scope)', () => {
+describe('shell nav focus (Tube single scope)', () => {
   it('Left from the first column enters the rail on the current tab, Right returns', async () => {
     const { pushScope, popScope, focusEl, move, focused } = await import('./focus')
     const p = shellPage()

@@ -1,7 +1,7 @@
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
-namespace Station.Server;
+namespace Tube.Server;
 
 /// <summary>
 /// Turns YouTube Music's private API responses (WEB_REMIX client) into the neutral models.
@@ -152,7 +152,7 @@ public static partial class Parse
             return new Card("song", videoId, title, Subtitle(track), thumb, track);
         }
 
-        var browseId = browse.At("browseId").Str();
+        var browseId = LibraryArtist(browse.At("browseId").Str());
         if (browseId.Length == 0) return null;
         var kind = KindOf(PageType(browse), browseId);
         if (kind is null) return null;
@@ -179,7 +179,7 @@ public static partial class Parse
         }
 
         var browse = nav.At("browseEndpoint");
-        var browseId = browse.At("browseId").Str();
+        var browseId = LibraryArtist(browse.At("browseId").Str());
         if (browseId.Length == 0) return null;
         var kind = KindOf(PageType(browse), browseId);
         return kind is null ? null : new Card(kind, browseId, title, subtitle, thumb, null);
@@ -202,12 +202,16 @@ public static partial class Parse
     {
         "MUSIC_PAGE_TYPE_ALBUM" or "MUSIC_PAGE_TYPE_AUDIOBOOK" => "album",
         "MUSIC_PAGE_TYPE_PLAYLIST" => "playlist",
-        "MUSIC_PAGE_TYPE_ARTIST" or "MUSIC_PAGE_TYPE_USER_CHANNEL" => "artist",
+        "MUSIC_PAGE_TYPE_ARTIST" or "MUSIC_PAGE_TYPE_USER_CHANNEL" or "MUSIC_PAGE_TYPE_LIBRARY_ARTIST" => "artist",
         _ when IsAlbumId(browseId) => "album",
         _ when browseId.StartsWith("VL", StringComparison.Ordinal) => "playlist",
         _ when browseId.StartsWith("UC", StringComparison.Ordinal) => "artist",
         _ => null, // podcasts, moods and other pages are out of scope
     };
+
+    /// <summary>Library artist pages are "MPLA" + the channel id; the public artist page is the channel id.</summary>
+    static string LibraryArtist(string browseId) =>
+        browseId.StartsWith("MPLAUC", StringComparison.Ordinal) ? browseId["MPLA".Length..] : browseId;
 
     static string Subtitle(Track t)
     {
@@ -371,4 +375,82 @@ public static partial class Parse
         if (cont.Length == 0) cont = panel.At("continuations", 0, "nextContinuationData", "continuation").Str();
         return new RadioResult(tracks, cont.Length > 0 ? cont : null);
     }
+
+    // ---- Account (signed-in only) ---------------------------------------------------------------
+
+    /// <summary>
+    /// True when YouTube says the request was not signed in (responseContext.serviceTrackingParams
+    /// carries logged_in=0). No such parameter: not known, so false.
+    /// </summary>
+    public static bool LoggedOut(JsonElement root)
+    {
+        foreach (var svc in root.At("responseContext", "serviceTrackingParams").Items())
+            foreach (var p in svc.At("params").Items())
+                if (p.At("key").Str() == "logged_in") return p.At("value").Str() == "0";
+        return false;
+    }
+
+    /// <summary>
+    /// Every item of a library page (liked playlists, albums, artists, liked songs, history): grids,
+    /// list shelves and item sections, in page order. Unknown sections are skipped.
+    /// </summary>
+    public static List<Card> LibraryCards(JsonElement root)
+    {
+        var cards = new List<Card>();
+        foreach (var tab in root.At("contents", "singleColumnBrowseResultsRenderer", "tabs").Items())
+        {
+            var contents = tab.At("tabRenderer", "content", "sectionListRenderer", "contents");
+            if (contents.ValueKind != JsonValueKind.Array) continue;
+            foreach (var sec in contents.Items()) Section(sec, cards);
+            break; // the first tab with a section list is the page
+        }
+        // A continuation of a list shelf (not used for the first page, harmless otherwise).
+        foreach (var it in root.At("continuationContents", "musicShelfContinuation", "contents").Items())
+            if (AnyItem(it) is { } c) cards.Add(c);
+        return cards;
+    }
+
+    static void Section(JsonElement sec, List<Card> into)
+    {
+        foreach (var it in sec.At("gridRenderer", "items").Items()) if (AnyItem(it) is { } c) into.Add(c);
+        foreach (var it in sec.At("musicShelfRenderer", "contents").Items()) if (AnyItem(it) is { } c) into.Add(c);
+        foreach (var inner in sec.At("itemSectionRenderer", "contents").Items()) Section(inner, into);
+    }
+
+    /// <summary>The songs of a library page (liked songs, history).</summary>
+    public static Track[] LibraryTracks(JsonElement root) =>
+        LibraryCards(root).Select(c => c.Track).OfType<Track>().ToArray();
+
+    /// <summary>"like", "dislike" or "none" for the video of a `next` response.</summary>
+    public static string LikeStatus(JsonElement root)
+    {
+        foreach (var a in root.At("playerOverlays", "playerOverlayRenderer", "actions").Items())
+        {
+            var s = a.At("likeButtonRenderer", "likeStatus").Str();
+            if (s.Length > 0) return Rating(s);
+        }
+        return "none";
+    }
+
+    static string Rating(string likeStatus) => likeStatus switch { "LIKE" => "like", "DISLIKE" => "dislike", _ => "none" };
+
+    /// <summary>The playlists a video can be added to (playlist/get_add_to_playlist).</summary>
+    public static PlaylistOption[] AddToPlaylist(JsonElement root)
+    {
+        var list = new List<PlaylistOption>();
+        foreach (var c in root.At("contents").Items())
+            foreach (var p in c.At("addToPlaylistRenderer", "playlists").Items())
+            {
+                var o = p.At("playlistAddToOptionRenderer");
+                var id = o.At("playlistId").Str();
+                if (id.Length == 0 || id == "WL") continue; // Watch later is not a music playlist
+                list.Add(new PlaylistOption(id, Text(o.At("title")), Thumb(o.At("thumbnail", "thumbnails")),
+                    o.At("containsSelectedVideos").Str() == "ALL"));
+            }
+        return list.ToArray();
+    }
+
+    /// <summary>The signed-in account's name (account/account_menu); empty when not found.</summary>
+    public static string AccountName(JsonElement root) =>
+        Text(root.At("actions", 0, "openPopupAction", "popup", "multiPageMenuRenderer", "header", "activeAccountHeaderRenderer", "accountName"));
 }

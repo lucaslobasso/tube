@@ -1,14 +1,14 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- version is rewritten from client/package.json by assemble.mjs (one version source). -->
 <widget xmlns="http://www.w3.org/ns/widgets" xmlns:tizen="http://tizen.org/ns/widgets"
-        id="http://github.com/lucaslobasso/station" version="0.1.0" viewmodes="maximized">
-  <tizen:application id="StationTv1.Station" package="StationTv1" required_version="5.0"/>
+        id="http://github.com/lucaslobasso/tube" version="0.1.0" viewmodes="maximized">
+  <tizen:application id="TubeTv1.Tube" package="TubeTv1" required_version="5.0"/>
   <content src="index.html"/>
   <icon src="icon.png"/>
-  <name>Station</name>
+  <name>Tube</name>
   <tizen:profile name="tv"/>
   <feature name="http://tizen.org/feature/screen.size.normal.1080.1920"/>
-  <!-- The Station server lives on the LAN at an address the user types in; album art comes from Google's CDN. -->
+  <!-- The Tube server lives on the LAN at an address the user types in; album art comes from Google's CDN. -->
   <access origin="*" subdomains="true"/>
   <tizen:privilege name="http://tizen.org/privilege/internet"/>
   <tizen:privilege name="http://tizen.org/privilege/tv.inputdevice"/>

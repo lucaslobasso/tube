@@ -5,7 +5,8 @@
 import { createContext } from 'preact'
 import { useContext, useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import type { ComponentChildren } from 'preact'
-import { Api, normalizeServer } from '../api'
+import { Api, isTubeServer, normalizeServer, setExpiredHandler } from '../api'
+import { markExpired, onAccountChange, setAccountFromInfo, takeExpiredToast, useAccount } from '../account'
 import { actionFor, isTizen, leaveApp, onHostMessage, postToHost, registerRemoteKeys } from '../platform'
 import type { Action } from '../platform'
 import { setLow, setLowReporter, useLow } from '../low'
@@ -21,6 +22,8 @@ import { inShell, rememberMainFocus } from './transit/src/focus-shell'
 import markSvg from './transit/mark.svg?raw'
 import { ArtistScreen } from './screens/Artist'
 import { CollectionScreen } from './screens/Collection'
+import { LibraryScreen } from './screens/Library'
+import { SheetHost, ToastHost, closeSheet, showToast } from './overlays'
 import { Home } from './screens/Home'
 import { NowPlaying } from './screens/NowPlaying'
 import { Search } from './screens/Search'
@@ -29,6 +32,7 @@ import { Settings } from './screens/Settings'
 export type Route =
   | { name: 'home' }
   | { name: 'search' }
+  | { name: 'library' }
   | { name: 'album'; id: string }
   | { name: 'playlist'; id: string }
   | { name: 'artist'; id: string }
@@ -167,6 +171,13 @@ const ITEMS: NavItem[] = [
   { id: 'search', label: 'Search', icon: 'search' },
   { id: 'now', label: 'Playing', icon: 'queue' },
 ]
+/** Shown after Search while the server is signed in to YouTube Music. */
+const LIBRARY: NavItem = { id: 'library', label: 'Library', icon: 'library' }
+
+/** The nav items: Library only when signed in. */
+export function navItems(signedIn: boolean): NavItem[] {
+  return signedIn ? [ITEMS[0], ITEMS[1], LIBRARY, ITEMS[2]] : ITEMS
+}
 const FOOT: NavItem[] = [{ id: 'settings', label: 'Settings', icon: 'settings' }]
 
 /**
@@ -175,14 +186,15 @@ const FOOT: NavItem[] = [{ id: 'settings', label: 'Settings', icon: 'settings' }
  */
 export function tabOf(stack: { route: Route }[]): string {
   const r = (stack[1] || stack[0]).route
-  return r.name === 'search' || r.name === 'now' || r.name === 'settings' ? r.name : 'home'
+  return r.name === 'search' || r.name === 'library' || r.name === 'now' || r.name === 'settings' ? r.name : 'home'
 }
 
 /** The shell nav. Its own component so player updates (the Playing dot) re-render only it. */
 function AppNav(props: { current: string }) {
   const { nav } = useApp()
   const s = usePlayerState()
-  const items = ITEMS.map((i) => (i.id === 'now' && s.playing ? { id: i.id, label: i.label, icon: i.icon, badge: true } : i))
+  const signedIn = useAccount().state === 'signedIn'
+  const items = navItems(signedIn).map((i) => (i.id === 'now' && s.playing ? { id: i.id, label: i.label, icon: i.icon, badge: true } : i))
   const onSelect = (id: string, info: { reselect: boolean }) => {
     if (info.reselect) {
       nav.toSectionRoot()
@@ -201,7 +213,7 @@ function AppNav(props: { current: string }) {
     }
     nav.tab({ name: id } as Route)
   }
-  return <ShellNav brand={{ name: 'Station', markSvg }} items={items} footerItems={FOOT} current={props.current} onSelect={onSelect} />
+  return <ShellNav brand={{ name: 'Tube', markSvg }} items={items} footerItems={FOOT} current={props.current} onSelect={onSelect} />
 }
 
 function Main(props: { server: string; setServer(url: string | null): void }) {
@@ -241,7 +253,7 @@ function Main(props: { server: string; setServer(url: string | null): void }) {
         // Opening the same page again (e.g. Now playing twice) does nothing.
         if (top.name === route.name && (top as { id?: string }).id === (route as { id?: string }).id) return
         apply(s.concat([entry(route)]))
-        if (useHistory) history.pushState({ station: true }, '')
+        if (useHistory) history.pushState({ tube: true }, '')
       },
       tab(route: Route) {
         const s = stackRef.current
@@ -293,6 +305,18 @@ function Main(props: { server: string; setServer(url: string | null): void }) {
     return () => window.removeEventListener('popstate', onPop)
   }, [nav])
 
+  // The account: from /api/info, and from any answer that says the sign-in expired (told once).
+  useEffect(() => {
+    setExpiredHandler(markExpired)
+    const off = onAccountChange((a) => {
+      if (takeExpiredToast(a.state)) showToast('YouTube Music sign-in expired — refresh cookies', true)
+    })
+    api.info().then(setAccountFromInfo, () => undefined)
+    return off
+  }, [api])
+
+  useEffect(() => () => closeSheet(), [])
+
   useEffect(() => {
     if (root.current) pushScope(root.current)
     setLowReporter((on) => postToHost({ type: 'low', low: on }))
@@ -332,6 +356,7 @@ function Main(props: { server: string; setServer(url: string | null): void }) {
               const r = e.route
               if (r.name === 'home') return <Home key={e.key} active={active} />
               if (r.name === 'search') return <Search key={e.key} active={active} />
+              if (r.name === 'library') return <LibraryScreen key={e.key} active={active} />
               if (r.name === 'album' || r.name === 'playlist') return <CollectionScreen key={e.key} active={active} kind={r.name} id={r.id} />
               if (r.name === 'artist') return <ArtistScreen key={e.key} active={active} id={r.id} />
               if (r.name === 'now') return <NowPlaying key={e.key} active={active} />
@@ -339,12 +364,14 @@ function Main(props: { server: string; setServer(url: string | null): void }) {
             })}
         </div>
         <PlayerBar />
+        <SheetHost />
+        <ToastHost />
       </div>
     </Ctx.Provider>
   )
 }
 
-/** First run on a TV (or when the server moved): ask where the Station server is. */
+/** First run on a TV (or when the server moved): ask where the Tube server is. */
 function Connect(props: { initial: string; onDone(url: string): void }) {
   const [value, setValue] = useState(props.initial)
   const [status, setStatus] = useState('')
@@ -361,14 +388,14 @@ function Connect(props: { initial: string; onDone(url: string): void }) {
   const tryConnect = () => {
     const url = normalizeServer(value)
     if (!url) {
-      setStatus('Type the address of the computer running the Station server.')
+      setStatus('Type the address of the computer running the Tube server.')
       setFailed(true)
       return
     }
     setStatus('Connecting to ' + url + '...')
     setFailed(false)
     new Api(url).info().then((info) => {
-      if (info.name !== 'station' && info.name !== 'tunebox' /* old name */) throw new Error('That is not a Station server.')
+      if (!isTubeServer(info.name)) throw new Error('That is not a Tube server.')
       props.onDone(url)
     }).catch((e: Error) => {
       setStatus(e.message)
@@ -381,9 +408,9 @@ function Connect(props: { initial: string; onDone(url: string): void }) {
       <div class="connect-box">
         <div class="connect-brand">
           <span class="connect-mark" aria-hidden="true" dangerouslySetInnerHTML={{ __html: markSvg }} />
-          <h1>Station</h1>
+          <h1>Tube</h1>
         </div>
-        <p class="connect-lead">Where is your Station server? Use the IP address of the computer running it, for example <b class="no-liga">192.168.1.20</b>. The port defaults to 7336.</p>
+        <p class="connect-lead">Where is your Tube server? Use the IP address of the computer running it, for example <b class="no-liga">192.168.1.20</b>. The port defaults to 7336.</p>
         <div class="field-label">Server address</div>
         <TextField value={value} onInput={setValue} onSubmit={tryConnect} placeholder="192.168.1.20" icon="server" noLiga label="Server address" first autoFocus />
         <div class="connect-actions">

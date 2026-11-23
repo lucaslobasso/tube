@@ -12,3 +12,4 @@ dist-windows/
 author.p12
 distributor.p12
 .claude/worktrees/
+docker/account/

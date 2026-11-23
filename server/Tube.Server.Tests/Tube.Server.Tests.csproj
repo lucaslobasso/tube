@@ -5,7 +5,7 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <IsPackable>false</IsPackable>
-    <RootNamespace>Station.Server.Tests</RootNamespace>
+    <RootNamespace>Tube.Server.Tests</RootNamespace>
   </PropertyGroup>
 
   <ItemGroup>
@@ -13,7 +13,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\Station.Server\Station.Server.csproj" />
+    <ProjectReference Include="..\Tube.Server\Tube.Server.csproj" />
   </ItemGroup>
 
   <ItemGroup>

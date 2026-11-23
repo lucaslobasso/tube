@@ -3,16 +3,16 @@ using System.Text.Json;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
 
-namespace Station.Windows;
+namespace Tube.Windows;
 
 /// <summary>
-/// The window: a WebView2 showing the Station web client served by the Station server, and a
+/// The window: a WebView2 showing the Tube web client served by the Tube server, and a
 /// tray icon with playback controls. Media keys and the Windows media overlay come from the
 /// page's Media Session, which WebView2 forwards to Windows.
 /// </summary>
 public sealed class MainForm : Form
 {
-    public const string WindowTitle = "Station";
+    public const string WindowTitle = "Tube";
 
     // transit-ui tokens (client/src/ui/transit/src/tokens.css): --bg, --text, --muted, --accent, --on-accent.
     static readonly Color Bg = Color.FromArgb(0x0e, 0x10, 0x15);
@@ -37,7 +37,7 @@ public sealed class MainForm : Form
         Text = WindowTitle;
         BackColor = Bg;
         MinimumSize = new Size(640, 480);
-        using (var s = typeof(MainForm).Assembly.GetManifestResourceStream("station.ico"))
+        using (var s = typeof(MainForm).Assembly.GetManifestResourceStream("tube.ico"))
             if (s is not null) Icon = new Icon(s);
         RestorePlacement();
         Controls.Add(web);
@@ -51,17 +51,17 @@ public sealed class MainForm : Form
         lowItem = new ToolStripMenuItem("Low consumption", null, (_, _) => SetLow(!low, true)) { Checked = settings.LowConsumption };
         menu.Items.Add(lowItem);
         menu.Items.Add(new ToolStripSeparator());
-        menu.Items.Add(new ToolStripMenuItem("Show Station", null, (_, _) => ShowFromTray()));
+        menu.Items.Add(new ToolStripMenuItem("Show Tube", null, (_, _) => ShowFromTray()));
         menu.Items.Add(new ToolStripMenuItem("Quit", null, (_, _) => Quit()));
         tray = new NotifyIcon { Icon = TrayIcon() ?? Icon, Text = WindowTitle, Visible = true, ContextMenuStrip = menu };
         tray.MouseClick += (_, e) => { if (e.Button == MouseButtons.Left) ShowFromTray(); };
 
         low = settings.LowConsumption;
-        // station.json is watched (no polling): editing it by hand switches low consumption live.
+        // tube.json is watched (no polling): editing it by hand switches low consumption live.
         reload.Tick += (_, _) => ReloadSettings();
         try
         {
-            watcher = new FileSystemWatcher(Settings.Dir, "station.json") { NotifyFilter = NotifyFilters.LastWrite | NotifyFilters.Size | NotifyFilters.FileName };
+            watcher = new FileSystemWatcher(Settings.Dir, "tube.json") { NotifyFilter = NotifyFilters.LastWrite | NotifyFilters.Size | NotifyFilters.FileName };
             void Changed() { if (IsHandleCreated) BeginInvoke(() => { reloadTries = 0; reload.Stop(); reload.Start(); }); }
             watcher.Changed += (_, _) => Changed();
             watcher.Created += (_, _) => Changed();
@@ -80,7 +80,7 @@ public sealed class MainForm : Form
         return s is null ? null : new Icon(s, SystemInformation.SmallIconSize);
     }
 
-    /// <summary>Debounced: re-reads station.json, retrying while another process is still writing it.</summary>
+    /// <summary>Debounced: re-reads tube.json, retrying while another process is still writing it.</summary>
     void ReloadSettings()
     {
         reload.Stop();
@@ -101,7 +101,7 @@ public sealed class MainForm : Form
         settings.LowConsumption = on;
         lowItem.Checked = on;
         if (write && changed && !Settings.WriteLow(on))
-            tray.ShowBalloonTip(3000, WindowTitle, "Could not write station.json; low consumption is on until Station restarts.", ToolTipIcon.Warning);
+            tray.ShowBalloonTip(3000, WindowTitle, "Could not write tube.json; low consumption is on until Tube restarts.", ToolTipIcon.Warning);
         if (changed) SendLow();
         ApplyMemoryTarget();
     }
@@ -152,10 +152,10 @@ public sealed class MainForm : Form
 
     async Task Connect()
     {
-        web.CoreWebView2.NavigateToString(Page("Starting Station...", null));
+        web.CoreWebView2.NavigateToString(Page("Starting Tube...", null));
         var error = await server.Ensure();
         if (error is null) web.CoreWebView2.Navigate(server.Url + "/");
-        else web.CoreWebView2.NavigateToString(Page("Station could not reach its server", error));
+        else web.CoreWebView2.NavigateToString(Page("Tube could not reach its server", error));
     }
 
     void OnMessage(object? sender, CoreWebView2WebMessageReceivedEventArgs e)

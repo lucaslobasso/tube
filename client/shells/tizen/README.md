@@ -1,14 +1,14 @@
-# Station for Samsung Tizen TV
+# Tube for Samsung Tizen TV
 
-This folder wraps the Station web client as a Tizen TV app. One `.wgt` runs on Tizen 5.0 (2019 TVs, Chromium 63) and 5.5 (2020 TVs). The client code is the same as on the web; only the packaging lives here.
+This folder wraps the Tube web client as a Tizen TV app. One `.wgt` runs on Tizen 5.0 (2019 TVs, Chromium 63) and 5.5 (2020 TVs). The client code is the same as on the web; only the packaging lives here.
 
 Files:
 
 - `config.xml`: the Tizen app manifest (id, privileges, settings). Background support is on, so music keeps playing when you switch source.
 - `index.html`: the page the TV loads. It uses classic scripts because the app runs from `file://`.
-- `icon.png`: the app icon, vendored from transit-ui (`node ../transit-ui/sync.mjs station`); do not edit it here.
+- `icon.png`: the app icon, vendored from transit-ui (`node ../transit-ui/sync.mjs station`; transit-ui still calls the app `station`); do not edit it here.
 - `assemble.mjs`: collects the built files into `dist-tizen/app/` and checks them for APIs that Tizen 5.0 (Chromium 63) lacks.
-- `package.mjs`: signs the app into `dist-tizen/Station.wgt` and can install and run it on a TV.
+- `package.mjs`: signs the app into `dist-tizen/Tube.wgt` and can install and run it on a TV.
 
 ## One-time setup
 
@@ -37,15 +37,15 @@ npm run package:tizen -- --profile MyProfile --install 192.168.1.50 --run
 ```
 
 - `--profile` is the Certificate Manager profile name. You can set `TIZEN_PROFILE` instead.
-- `--install <tv-ip>` connects with `sdb`, then installs `Station.wgt` on that TV.
+- `--install <tv-ip>` connects with `sdb`, then installs `Tube.wgt` on that TV.
 - `--run` starts the app after the install.
-- Without `--install`, you just get `dist-tizen/Station.wgt`.
+- Without `--install`, you just get `dist-tizen/Tube.wgt`.
 
 Run it once per TV (5.0 and 5.5 take the same `.wgt`).
 
 ## First start on the TV
 
-The app asks for the Station server's address. Type the IP of the computer running it (for example `192.168.1.20`); the port defaults to 7336. The address is remembered. Change it later in Settings.
+The app asks for the Tube server's address. Type the IP of the computer running it (for example `192.168.1.20`); the port defaults to 7336. The address is remembered. Change it later in Settings.
 
 ## Remote
 

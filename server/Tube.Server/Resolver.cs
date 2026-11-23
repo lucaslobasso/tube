@@ -1,7 +1,7 @@
 using System.Diagnostics;
 using System.Globalization;
 
-namespace Station.Server;
+namespace Tube.Server;
 
 public sealed record AudioSource(string Url, string MimeType, DateTimeOffset Expires);
 
@@ -19,7 +19,7 @@ public interface IResolver
 /// weeks (signatures, "n" throttling, PO tokens); yt-dlp keeps up with that, so this server does
 /// not try to. Results are cached until shortly before the URL expires.
 /// </summary>
-public sealed class Resolver(Options opts) : IResolver
+public sealed class Resolver(Options opts, Account? account = null) : IResolver
 {
     readonly TtlCache<AudioSource> cache = new(2000);
     readonly SemaphoreSlim slots = new(4);
@@ -31,19 +31,28 @@ public sealed class Resolver(Options opts) : IResolver
     // Low consumption: the smallest AAC (itag 139, about 48 kbps).
     const string LowFormat = "bestaudio[ext=m4a][abr<=64]/worstaudio[ext=m4a]/worstaudio";
 
-    // The cache and the "refused once" set are keyed by track and quality, so low and normal never mix.
-    internal static string Key(string videoId, bool low) => low ? videoId + "|low" : videoId;
+    // The cache and the "refused once" set are keyed by track, quality and account, so low and
+    // normal, signed-in and anonymous never mix.
+    internal static string Key(string videoId, bool low, bool signedIn = false) => videoId + (low ? "|low" : "") + (signedIn ? "|a" : "");
 
-    public Task<AudioSource> Resolve(string videoId, bool low = false) => cache.Get(Key(videoId, low), () => Run(videoId, low), src =>
+    /// <summary>The cookies file when the account is usable (TUBE_COOKIES), else null.</summary>
+    string? Cookies => account?.CookiesFile;
+
+    public Task<AudioSource> Resolve(string videoId, bool low = false)
+    {
+        var cookies = Cookies;
+        return cache.Get(Key(videoId, low, cookies is not null), () => Run(videoId, low, cookies), src =>
     {
         var left = src.Expires - DateTimeOffset.UtcNow - TimeSpan.FromMinutes(10);
         return left > TimeSpan.Zero ? left : TimeSpan.FromMinutes(1);
-    });
+        });
+    }
 
     public void Forget(string videoId, bool low = false)
     {
-        cache.Forget(Key(videoId, low));
-        fallback[Key(videoId, low)] = true;
+        var key = Key(videoId, low, Cookies is not null);
+        cache.Forget(key);
+        fallback[key] = true;
     }
 
     /// <summary>
@@ -52,15 +61,40 @@ public sealed class Resolver(Options opts) : IResolver
     /// but yt-dlp's own downloader. The other default clients give URLs that play from any HTTP
     /// client, so the TV ones are left out unless a URL was refused once.
     /// </summary>
-    internal static List<string> Args(string videoId, string clients, bool plainDefaults, bool low = false)
+    /// <param name="cookies">A copy of the account's cookies.txt (signed-in audio: Premium, age-restricted), or null.</param>
+    internal static List<string> Args(string videoId, string clients, bool plainDefaults, bool low = false, string? cookies = null)
     {
         var args = new List<string> { "-f", low ? LowFormat : Format, "--no-playlist", "--no-warnings", "--quiet" };
         if (!plainDefaults && clients.Length > 0) { args.Add("--extractor-args"); args.Add("youtube:player_client=" + clients); }
+        if (cookies is not null) { args.Add("--cookies"); args.Add(cookies); }
         args.AddRange(["--print", "url", "--print", "ext", "--", "https://music.youtube.com/watch?v=" + videoId]);
         return args;
     }
 
-    async Task<AudioSource> Run(string videoId, bool low)
+    async Task<AudioSource> Run(string videoId, bool low, string? cookies)
+    {
+        if (cookies is null) return await RunOnce(videoId, low, null, Key(videoId, low));
+        // yt-dlp writes refreshed cookies back to the file it is given: hand it a temporary copy, so
+        // the configured file is only ever read.
+        var copy = Path.Combine(Path.GetTempPath(), "tube-cookies-" + Guid.NewGuid().ToString("N") + ".txt");
+        try
+        {
+            File.Copy(cookies, copy);
+            return await RunOnce(videoId, low, copy, Key(videoId, low, true));
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ResolveException)
+        {
+            // The signed-in attempt failed (cookies unreadable or refused): play anonymously instead.
+            Console.WriteLine($"signed-in audio failed for {videoId}, trying anonymously: {(e is ResolveException ? e.Message : e.GetType().Name)}");
+            return await RunOnce(videoId, low, null, Key(videoId, low));
+        }
+        finally
+        {
+            try { File.Delete(copy); } catch { /* temp file */ }
+        }
+    }
+
+    async Task<AudioSource> RunOnce(string videoId, bool low, string? cookies, string key)
     {
         await slots.WaitAsync();
         try
@@ -72,13 +106,13 @@ public sealed class Resolver(Options opts) : IResolver
                 UseShellExecute = false,
                 CreateNoWindow = true,
             };
-            foreach (var a in Args(videoId, opts.YtDlpClients, fallback.TryRemove(Key(videoId, low), out _), low)) psi.ArgumentList.Add(a);
+            foreach (var a in Args(videoId, opts.YtDlpClients, fallback.TryRemove(key, out _), low, cookies)) psi.ArgumentList.Add(a);
 
             Process p;
             try { p = Process.Start(psi) ?? throw new ResolveException("could not start yt-dlp"); }
             catch (System.ComponentModel.Win32Exception)
             {
-                throw new ResolveException($"yt-dlp was not found (\"{opts.YtDlp}\"). Install it or set STATION_YTDLP.");
+                throw new ResolveException($"yt-dlp was not found (\"{opts.YtDlp}\"). Install it or set TUBE_YTDLP.");
             }
             using (p)
             {

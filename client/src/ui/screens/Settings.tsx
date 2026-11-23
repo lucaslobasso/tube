@@ -5,6 +5,7 @@ import { isTizen, isWindowsApp } from '../../platform'
 import { VERSION } from '../../version'
 import { accountLabel, setAccountFromInfo, useAccount } from '../../account'
 import { useApp, ScreenFrame } from '../app'
+import { TvAppPanel } from '../update'
 import { Button, ErrorText, Icon, Loader, TextField, useAsync } from '../components'
 
 export function Settings(props: { active: boolean }) {
@@ -100,6 +101,7 @@ export function Settings(props: { active: boolean }) {
             <div class="kv"><span class="kv-key">Running as</span><span class="kv-val">{platform}</span></div>
           </div>
         </section>
+        <TvAppPanel noServerText="Set the Tube server address above to get updates." />
       </div>
     </ScreenFrame>
   )

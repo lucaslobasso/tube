@@ -9,7 +9,7 @@ WORKDIR /src/client
 COPY client/package.json client/package-lock.json ./
 RUN npm ci --no-fund --no-audit
 COPY client/ ./
-RUN npm run build
+RUN npm run transit:verify && npm run build && npm run build:tizen
 
 # ---- server (Native AOT) ---------------------------------------------------------------------
 FROM mcr.microsoft.com/dotnet/sdk:11.0 AS server
@@ -27,6 +27,8 @@ RUN case "${TARGETARCH:-amd64}" in arm64) RID=linux-arm64 ;; *) RID=linux-x64 ;;
 FROM mcr.microsoft.com/dotnet/runtime-deps:11.0
 COPY --from=server /out/tube-server /app/tube-server
 COPY --from=web /src/client/dist /app/web
+# The TV app's in-app update bundle (manifest.json, app.js, app.css), served at /tv/ (TUBE_WEB=/app/web).
+COPY --from=web /src/client/dist-tizen/tv /app/web/tv
 RUN chmod +x /app/tube-server
 
 ENV TUBE_PORT=7336 \

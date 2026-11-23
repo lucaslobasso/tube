@@ -64,6 +64,17 @@ export function closeSheet(): void {
   setSheet(null)
 }
 
+/** True while the action sheet is open (the update prompt waits for it; it does not wait for playback). */
+export function useSheetOpen(): boolean {
+  const [open, setOpen] = useState(!!sheet)
+  useEffect(() => {
+    const fn = (next: SheetSpec | null) => setOpen(!!next)
+    sheetListeners.push(fn)
+    return () => { sheetListeners.splice(sheetListeners.indexOf(fn), 1) }
+  }, [])
+  return open
+}
+
 export function SheetHost() {
   const [s, setS] = useState<SheetSpec | null>(sheet)
   const ref = useRef<HTMLDivElement>(null)

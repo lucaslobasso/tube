@@ -2,6 +2,7 @@
 
 import type { Api, RadioSeed, Track } from './api'
 import { artPx, isLow } from './low'
+import { rlog } from './ui/transit/src/shell/remote-log'
 import { postToHost } from './platform'
 import { appendUnique, needsMore, nextIndex, prevIndex, shuffleUpcoming } from './queue'
 import type { Repeat } from './queue'
@@ -217,6 +218,10 @@ export class Player {
     const t = this.current
     if (!t || !this.audio.src) return
     this.failures++
+    // To the server log on a TV (MediaError.code: 1 aborted, 2 network, 3 decode, 4 source not supported).
+    const e = this.audio.error
+    rlog('audio', 'error ' + (e ? e.code + ' ' + (e.message || '') : '?') + ' id=' + t.id + ' ready=' + this.audio.readyState +
+      ' net=' + this.audio.networkState + ' failures=' + this.failures, 'error')
     this.set({ playing: false, loading: false, error: 'Could not play "' + t.title + '"' })
     // Skip a broken track, but do not spin through a whole queue when the server is down.
     if (this.failures < 3) setTimeout(() => { if (this.current === t) this.advance(true) }, 1500)

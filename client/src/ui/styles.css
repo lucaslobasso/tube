@@ -1,5 +1,4 @@
-/* Tube on transit-ui. Loaded after transit-ui's fonts, tokens, accent (the "station" red, until
-   transit-ui renames the app), base components and shell nav (main.tsx); this file only adds Tube's own pieces, on tokens.
+/* Tube on transit-ui. Loaded after transit-ui's fonts, tokens, accent (Tube red), base components and shell nav (main.tsx); this file only adds Tube's own pieces, on tokens.
    Root sizing comes from tokens.css. Chromium 63 (Tizen 5.0) rules: no flex gap, inset, clamp,
    aspect-ratio, :is, :focus-visible; env() only inside @supports. Animate only transform and
    opacity. Hover styles are gated behind html:not(.tv). */
@@ -295,3 +294,12 @@ html:not(.tv) .ctl-play[aria-disabled="true"]:hover { background: var(--accent);
 .picker-art { width: 4rem; height: 4rem; border-radius: var(--r-sm); overflow: hidden; }
 .picker-new { padding: var(--s2) var(--s2) var(--s3); }
 .picker-actions { margin-top: var(--s3); }
+
+/* ---- TV app panel (transit-ui shell/update.tsx: Settings > TV app); .panel and .panel-title are above ---- */
+.setting { display: flex; align-items: center; flex-wrap: wrap; padding: var(--s2) 0 var(--s1); }
+.setting-label { flex: 0 0 24rem; min-width: 0; margin-bottom: var(--s1); padding-right: var(--s3); }
+.setting-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.setting-hint { color: var(--muted); font-size: var(--fs-sm); }
+.setting-control { flex: 1 1 16rem; display: flex; align-items: center; flex-wrap: wrap; }
+.setting-control .btn { margin: 0 var(--s2) var(--s1) 0; }
+.list-empty { padding: var(--s2) 0; color: var(--muted); font-size: var(--fs-sm); border-top: 0.1rem solid var(--line); }

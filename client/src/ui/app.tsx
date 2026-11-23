@@ -7,7 +7,7 @@ import { useContext, useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import type { ComponentChildren } from 'preact'
 import { Api, isTubeServer, normalizeServer, setExpiredHandler } from '../api'
 import { markExpired, onAccountChange, setAccountFromInfo, takeExpiredToast, useAccount } from '../account'
-import { actionFor, isTizen, leaveApp, onHostMessage, postToHost, registerRemoteKeys } from '../platform'
+import { actionFor, isTizen, isWindowsApp, leaveApp, onHostMessage, postToHost, registerRemoteKeys } from '../platform'
 import type { Action } from '../platform'
 import { setLow, setLowReporter, useLow } from '../low'
 import { Player } from '../player'
@@ -23,7 +23,10 @@ import markSvg from './transit/mark.svg?raw'
 import { ArtistScreen } from './screens/Artist'
 import { CollectionScreen } from './screens/Collection'
 import { LibraryScreen } from './screens/Library'
-import { SheetHost, ToastHost, closeSheet, showToast } from './overlays'
+import { SheetHost, ToastHost, closeSheet, showToast, useSheetOpen } from './overlays'
+import { UpdateHost } from './update'
+import { configureRemoteLog } from './transit/src/shell/remote-log'
+import { markReady } from './transit/src/shell/shell'
 import { Home } from './screens/Home'
 import { NowPlaying } from './screens/NowPlaying'
 import { Search } from './screens/Search'
@@ -227,6 +230,7 @@ function Main(props: { server: string; setServer(url: string | null): void }) {
   // popstate events caused by our own history.go() calls, which must not pop the stack again.
   const ownPops = useRef(0)
   const low = useLow()
+  const sheetOpen = useSheetOpen()
 
   useEffect(() => () => { player.pause() }, [player])
 
@@ -366,6 +370,8 @@ function Main(props: { server: string; setServer(url: string | null): void }) {
         <PlayerBar />
         <SheetHost />
         <ToastHost />
+        {/* Held only while a sheet is open, not while music plays: the dialog opens with Later focused. */}
+        <UpdateHost serverUrl={props.server} hold={sheetOpen} />
       </div>
     </Ctx.Provider>
   )
@@ -432,8 +438,15 @@ function servedFromServer(): string | null {
 export function App() {
   const [server, setServerState] = useState<string | null>(() => loadServer() || servedFromServer())
 
+  // TV diagnostics go to the Tube server's log (transit-ui shell/remote-log.ts); off without a server.
+  useEffect(() => {
+    configureRemoteLog(server, '', isTizen ? 'Samsung TV' : isWindowsApp ? 'Windows app' : 'Browser', isTizen)
+  }, [server])
+
   useEffect(() => {
     registerRemoteKeys()
+    // The TV boot loader counts a freshly installed UI as good once it got this far.
+    markReady()
     document.addEventListener('keydown', onKeyDown)
     // Keys mode (transit-ui): the mouse turns it off, a click does not focus [data-f] (no ring),
     // and the next arrow key starts from the clicked element (setPointerAnchor).

@@ -1,28 +1,32 @@
-namespace Station.Windows;
+namespace Tube.Windows;
 
 static class Program
 {
-    public static string DataDir { get; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Station");
+    public static string DataDir { get; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Tube");
 
     /// <summary>
-    /// The app used to be called Tunebox. On first run move %LOCALAPPDATA%\Tunebox to %LOCALAPPDATA%\Station so the
-    /// WebView2 profile (saved server address, volume) and window.json carry over. Remove after a few releases.
+    /// Deprecated: the app was called Station (until 0.1.0) and Tunebox before that. On first run move
+    /// %LOCALAPPDATA%\Station (or \Tunebox) to %LOCALAPPDATA%\Tube so the WebView2 profile (saved server
+    /// address, volume) and window.json carry over. Remove after a few releases.
     /// </summary>
     static void MigrateOldDataDir()
     {
-        try
+        foreach (var name in new[] { "Station", "Tunebox" })
         {
-            var old = Path.Combine(Path.GetDirectoryName(DataDir)!, "Tunebox");
-            if (!Directory.Exists(DataDir) && Directory.Exists(old)) Directory.Move(old, DataDir);
+            try
+            {
+                var old = Path.Combine(Path.GetDirectoryName(DataDir)!, name);
+                if (!Directory.Exists(DataDir) && Directory.Exists(old)) Directory.Move(old, DataDir);
+            }
+            catch { /* not fatal: starts with a fresh profile */ }
         }
-        catch { /* not fatal: starts with a fresh profile */ }
     }
 
     [STAThread]
     static void Main()
     {
         // One window: a second launch brings the first one forward.
-        using var mutex = new Mutex(true, "Station.Windows.SingleInstance", out var first);
+        using var mutex = new Mutex(true, "Tube.Windows.SingleInstance", out var first);
         if (!first)
         {
             NativeMethods.ShowExisting();

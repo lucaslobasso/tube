@@ -1,34 +1,37 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
-namespace Station.Windows;
+namespace Tube.Windows;
 
 /// <summary>
-/// station.json next to Station.exe. Every field is optional.
+/// tube.json next to Tube.exe. Every field is optional.
 /// </summary>
 public sealed class Settings
 {
-    /// <summary>A Station server elsewhere (e.g. "http://192.168.1.20:7336"). Empty: start the bundled one.</summary>
+    /// <summary>A Tube server elsewhere (e.g. "http://192.168.1.20:7336"). Empty: start the bundled one.</summary>
     public string Server { get; set; } = "";
 
     /// <summary>Port of the bundled server.</summary>
     public int Port { get; set; } = 7336;
 
-    /// <summary>Path to yt-dlp for the bundled server. Empty: yt-dlp.exe next to Station.exe, else PATH.</summary>
+    /// <summary>Path to yt-dlp for the bundled server. Empty: yt-dlp.exe next to Tube.exe, else PATH.</summary>
     public string YtDlp { get; set; } = "";
 
     /// <summary>Closing the window hides it to the tray and the music keeps playing.</summary>
     public bool CloseToTray { get; set; }
+
+    /// <summary>Path to a YouTube Music cookies.txt for the bundled server (TUBE_COOKIES). Empty: no account.</summary>
+    public string Cookies { get; set; } = "";
 
     /// <summary>Low consumption mode: lower audio quality, smaller artwork, no preloading, less memory while hidden. Toggled from the tray, Settings or this file (watched).</summary>
     public bool LowConsumption { get; set; }
 
     public static string Dir => AppContext.BaseDirectory;
 
-    public static string FilePath => Path.Combine(Dir, "station.json");
+    public static string FilePath => Path.Combine(Dir, "tube.json");
 
     /// <summary>
-    /// Reads station.json without any UI. Null when it cannot be read right now (being written, bad JSON),
+    /// Reads tube.json without any UI. Null when it cannot be read right now (being written, bad JSON),
     /// so a caller can retry. A missing file is the defaults.
     /// </summary>
     public static Settings? TryRead()
@@ -49,7 +52,7 @@ public sealed class Settings
         new("^[ \\t]*\\{", System.Text.RegularExpressions.RegexOptions.Multiline);
 
     /// <summary>
-    /// Writes "lowConsumption" into station.json as a text edit, so every other key and the comments stay as they are.
+    /// Writes "lowConsumption" into tube.json as a text edit, so every other key and the comments stay as they are.
     /// Returns false when the file could not be written.
     /// </summary>
     public static bool WriteLow(bool on)
@@ -71,12 +74,15 @@ public sealed class Settings
 
     public static Settings Load()
     {
-        var path = Path.Combine(Dir, "station.json");
-        // The app used to be called Tunebox: adopt its settings file (rename; read in place if that fails).
-        var old = Path.Combine(Dir, "tunebox.json");
-        if (!File.Exists(path) && File.Exists(old))
+        var path = Path.Combine(Dir, "tube.json");
+        // Deprecated: the app was called Station, and Tunebox before that. Adopt the old settings file
+        // (rename; read in place if that fails).
+        foreach (var name in new[] { "station.json", "tunebox.json" })
         {
+            var old = Path.Combine(Dir, name);
+            if (File.Exists(path) || !File.Exists(old)) continue;
             try { File.Move(old, path); } catch { path = old; }
+            break;
         }
         try
         {
@@ -85,7 +91,7 @@ public sealed class Settings
         }
         catch (JsonException e)
         {
-            MessageBox.Show($"station.json could not be read, using defaults.\n\n{e.Message}", "Station", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            MessageBox.Show($"tube.json could not be read, using defaults.\n\n{e.Message}", "Tube", MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
         return new Settings();
     }

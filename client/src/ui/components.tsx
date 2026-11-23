@@ -5,8 +5,10 @@ import type { ComponentChildren } from 'preact'
 import type { Card, Track } from '../api'
 import { IME_CANCEL, IME_DONE, isTizen } from '../platform'
 import { artistNames } from '../player'
+import { useAccount } from '../account'
 import { focusInside, useApp } from './app'
 import { focusEl, keysMode, move } from './focus'
+import { openTrackMenu } from './overlays'
 import { Icon } from './transit/src/Icon'
 import type { IconName } from './transit/src/Icon'
 
@@ -349,6 +351,9 @@ export function TrackList(props: {
 }) {
   const [limit, setLimit] = useState(STEP)
   const root = useRef<HTMLDivElement>(null)
+  // Signed in: each row gets a menu button (like, dislike, add to playlist). Right from a row reaches it.
+  const menu = useAccount().state === 'signedIn'
+
   const total = props.tracks.length
   const shown = props.tracks.slice(0, limit)
   const more = () => setLimit((l) => Math.min(total, l + STEP))
@@ -384,6 +389,19 @@ export function TrackList(props: {
             <div class="list-sub">{artistNames(t)}{props.showAlbum && t.album ? ' · ' + t.album.name : ''}</div>
           </div>
           <div class="list-side tnum">{t.duration ? clock(t.duration) : ''}</div>
+          {menu ? (
+            <button
+              type="button"
+              class="btn btn-icon btn-ghost btn-sm track-more"
+              data-f=""
+              tabIndex={-1}
+              title="More"
+              aria-label={'More for ' + t.title}
+              onClick={(e) => { e.stopPropagation(); openTrackMenu(t) }}
+            >
+              <Icon name="more-vertical" />
+            </button>
+          ) : null}
         </div>
       ))}
     </div>

@@ -1,20 +1,23 @@
 // Small persistent settings. localStorage can throw (private mode, quota); never let that break the app.
 
-const KEY = 'station:'
-const OLD_KEY = 'tunebox:' // the app's former name
+const KEY = 'tube:'
+// Deprecated: the app's former names, newest first (Station until 0.1.0, Tunebox before that).
+const OLD_KEYS = ['station:', 'tunebox:']
 
-/** One-time: copy tunebox:* to station:* (when absent) and drop the old keys. */
+/** One-time: copy station:* and tunebox:* to tube:* (when absent; the newer name wins) and drop the old keys. */
 export function migrateOldKeys(): void {
   try {
-    const old: string[] = []
-    for (let i = 0; i < localStorage.length; i++) {
-      const k = localStorage.key(i)
-      if (k && k.indexOf(OLD_KEY) === 0) old.push(k)
-    }
-    for (const k of old) {
-      const nk = KEY + k.slice(OLD_KEY.length)
-      if (localStorage.getItem(nk) === null) localStorage.setItem(nk, localStorage.getItem(k) as string)
-      localStorage.removeItem(k)
+    for (const prefix of OLD_KEYS) {
+      const old: string[] = []
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i)
+        if (k && k.indexOf(prefix) === 0) old.push(k)
+      }
+      for (const k of old) {
+        const nk = KEY + k.slice(prefix.length)
+        if (localStorage.getItem(nk) === null) localStorage.setItem(nk, localStorage.getItem(k) as string)
+        localStorage.removeItem(k)
+      }
     }
   } catch (e) {
     // not fatal

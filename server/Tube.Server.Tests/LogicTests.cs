@@ -1,6 +1,6 @@
 using Microsoft.Extensions.Configuration;
 
-namespace Station.Server.Tests;
+namespace Tube.Server.Tests;
 
 public class LogicTests
 {
@@ -18,12 +18,26 @@ public class LogicTests
     }
 
     [Fact]
-    public void Options_prefer_STATION_over_TUNEBOX()
+    public void Options_read_the_deprecated_STATION_names_as_a_fallback()
     {
-        var o = Opts(("STATION_PORT", "9002"), ("TUNEBOX_PORT", "9001"));
-        Assert.Equal(9002, o.Port);
+        var o = Opts(("STATION_PORT", "9003"), ("STATION_RESOLVER_URL", "http://s:2"), ("STATION_COOKIES", "/c.txt"));
+        Assert.Equal(9003, o.Port);
+        Assert.Equal("http://s:2", o.ResolverUrl);
+        Assert.Equal("/c.txt", o.Cookies);
+    }
+
+    [Fact]
+    public void Options_prefer_TUBE_then_STATION_then_TUNEBOX()
+    {
+        Assert.Equal(9002, Opts(("STATION_PORT", "9002"), ("TUNEBOX_PORT", "9001")).Port);
+        Assert.Equal(9000, Opts(("TUBE_PORT", "9000"), ("STATION_PORT", "9002"), ("TUNEBOX_PORT", "9001")).Port);
         Assert.Equal(7336, Opts().Port);
         Assert.Null(Opts().ResolverToken);
+        Assert.Null(Opts().Cookies);
+        Assert.Null(Opts().ResolverAccountToken);
+        var a = Opts(("TUBE_COOKIES", " /data/cookies.txt "), ("TUBE_RESOLVER_ACCOUNT_TOKEN", "s3"));
+        Assert.Equal("/data/cookies.txt", a.Cookies);
+        Assert.Equal("s3", a.ResolverAccountToken);
     }
 
     [Theory]

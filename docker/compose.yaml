@@ -1,11 +1,16 @@
-# Station server + the shared yt-resolver sidecar that does the YouTube audio work.
+# Tube server + the shared yt-resolver sidecar that does the YouTube audio work.
 # Start with:  docker compose -f docker/compose.yaml up -d --build
 # Then open http://<this machine>:7336/ in a browser, point the TV app at <this machine's IP>,
-# and (optionally) set "server" in the Windows app's station.json to the same address.
+# and (optionally) set "server" in the Windows app's tube.json to the same address.
 #
 # yt-resolver is built from a local checkout of its repo (YT_RESOLVER_REPO, default: next to this
-# repo). If you already run yt-resolver for another app (Reel), delete the yt-resolver service and
-# the depends_on block, and set STATION_RESOLVER_URL to that instance instead.
+# repo). If you already run yt-resolver for another app (Terminal), delete the yt-resolver service and
+# the depends_on block, and set TUBE_RESOLVER_URL to that instance instead.
+#
+# YouTube Music account (optional): export cookies.txt (Netscape format) from a private browser
+# window signed in to music.youtube.com, save it as cookies.txt in TUBE_ACCOUNT_DIR (default:
+# docker/account/, git-ignored) and set TUBE_ACCOUNT_TOKEN to a long random string. Both containers
+# mount the folder read-only; refreshing the file needs no restart. Without the file Tube is anonymous.
 services:
   yt-resolver:
     build:
@@ -16,29 +21,38 @@ services:
     restart: unless-stopped
     ports:
       - "${YTR_PORT:-7340}:7340"
+    volumes:
+      - ${TUBE_ACCOUNT_DIR:-./account}:/account:ro
     environment:
       # 1: update yt-dlp on every start (recommended). 0: keep the version in the image.
       YTR_UPDATE_YTDLP: ${YTR_UPDATE_YTDLP:-1}
-      # Optional shared secret; when set, Station sends it as X-Resolver-Token.
+      # Optional shared secret; when set, Tube sends it as X-Resolver-Token.
       YTR_TOKEN: ${YTR_TOKEN:-}
+      # Account audio: used only for requests carrying X-Resolver-Account = YTR_ACCOUNT_TOKEN.
+      YTR_COOKIES: /account/cookies.txt
+      YTR_ACCOUNT_TOKEN: ${TUBE_ACCOUNT_TOKEN:-}
 
-  station:
-    # Built from this repo. To use the CI image instead: image: ghcr.io/lucaslobasso/station:latest
+  tube:
+    # Built from this repo. To use the CI image instead: image: ghcr.io/lucaslobasso/tube:latest
     # (the repo is private, so `docker login ghcr.io` first) and remove `build:`.
     build:
       context: ..
       dockerfile: docker/Dockerfile
-    image: station:local
-    container_name: station
+    image: tube:local
+    container_name: tube
     restart: unless-stopped
     ports:
-      - "${STATION_PORT:-7336}:7336"
+      - "${TUBE_PORT:-7336}:7336"
     depends_on:
       yt-resolver:
         condition: service_healthy
+    volumes:
+      - ${TUBE_ACCOUNT_DIR:-./account}:/account:ro
     environment:
       # Two-letter region for home and charts (e.g. AR). Empty: YouTube decides from the IP.
-      STATION_REGION: ${STATION_REGION:-}
-      STATION_LANG: ${STATION_LANG:-en}
-      STATION_RESOLVER_URL: http://yt-resolver:7340
-      STATION_RESOLVER_TOKEN: ${YTR_TOKEN:-}
+      TUBE_REGION: ${TUBE_REGION:-}
+      TUBE_LANG: ${TUBE_LANG:-en}
+      TUBE_RESOLVER_URL: http://yt-resolver:7340
+      TUBE_RESOLVER_TOKEN: ${YTR_TOKEN:-}
+      TUBE_COOKIES: /account/cookies.txt
+      TUBE_RESOLVER_ACCOUNT_TOKEN: ${TUBE_ACCOUNT_TOKEN:-}

@@ -1,7 +1,7 @@
 using System.Net;
 using System.Text.RegularExpressions;
 
-namespace Station.Server;
+namespace Tube.Server;
 
 /// <summary>
 /// Streams a track's audio to the player. Going through the server (instead of handing the player

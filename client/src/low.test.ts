@@ -47,6 +47,6 @@ describe('low consumption', () => {
     off()
     low.setLow(true, true)
     expect(seen).toEqual([true, false])
-    expect(localStorage.getItem('station:low')).toBe('1')
+    expect(localStorage.getItem('tube:low')).toBe('1')
   })
 })

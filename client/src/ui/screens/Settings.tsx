@@ -3,12 +3,14 @@ import { Api, normalizeServer } from '../../api'
 import { setLow, useLow } from '../../low'
 import { isTizen, isWindowsApp } from '../../platform'
 import { VERSION } from '../../version'
+import { accountLabel, setAccountFromInfo, useAccount } from '../../account'
 import { useApp, ScreenFrame } from '../app'
 import { Button, ErrorText, Icon, Loader, TextField, useAsync } from '../components'
 
 export function Settings(props: { active: boolean }) {
   const { api, server, setServer } = useApp()
-  const info = useAsync(() => api.info(), [api])
+  const info = useAsync(() => api.info().then((i) => { setAccountFromInfo(i); return i }), [api])
+  const acct = useAccount()
   const [text, setText] = useState(server)
   const [status, setStatus] = useState('')
   const [failed, setFailed] = useState(false)
@@ -61,8 +63,28 @@ export function Settings(props: { active: boolean }) {
               {status ? <p class="field-hint" role="status">{failed ? <ErrorText text={status} /> : status}</p> : null}
             </div>
           ) : (
-            <p class="hint">The Windows app's server is set in <span class="no-liga">station.json</span> next to Station.exe.</p>
+            <p class="hint">The Windows app's server is set in <span class="no-liga">tube.json</span> next to Tube.exe.</p>
           )}
+        </section>
+        <section class="panel">
+          <h2 class="panel-title"><Icon name="user" />Account</h2>
+          <div class="panel-rows">
+            <div class="kv">
+              <span class="kv-key">YouTube Music</span>
+              {acct.state === 'expired'
+                ? <span class="kv-val"><ErrorText text={accountLabel(acct)} /></span>
+                : <span class={'kv-val' + (acct.state === 'signedIn' ? ' status-ok' : '')}>{acct.state === 'signedIn' ? <Icon name="check-circle" /> : null}{accountLabel(acct)}</span>}
+            </div>
+          </div>
+          <p class="field-hint">
+            {acct.state === 'signedIn'
+              ? 'Home is your own, the Library tab shows your playlists, likes, albums, artists and history, and songs can be liked and added to playlists.'
+              : 'Sign in to get your own Home, a Library tab, likes and playlists.'}
+            {' '}The account lives on the server, not in this app: open a private browser window, sign in at music.youtube.com,
+            export the cookies as cookies.txt (Netscape format, with a cookies.txt browser extension), close that window without
+            signing out, and save the file where the server reads it (<span class="no-liga">TUBE_COOKIES</span>; in Docker,
+            <span class="no-liga"> docker/account/cookies.txt</span>). No restart is needed. When the sign-in expires, export the cookies again.
+          </p>
         </section>
         <section class="panel">
           <h2 class="panel-title"><Icon name="music" />Low consumption</h2>
@@ -74,7 +96,7 @@ export function Settings(props: { active: boolean }) {
         <section class="panel">
           <h2 class="panel-title"><Icon name="info" />About</h2>
           <div class="panel-rows">
-            <div class="kv"><span class="kv-key">Station</span><span class="kv-val no-liga">{VERSION}</span></div>
+            <div class="kv"><span class="kv-key">Tube</span><span class="kv-val no-liga">{VERSION}</span></div>
             <div class="kv"><span class="kv-key">Running as</span><span class="kv-val">{platform}</span></div>
           </div>
         </section>

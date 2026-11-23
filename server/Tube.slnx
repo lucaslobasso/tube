@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="Tube.Server.Tests/Tube.Server.Tests.csproj" />
+  <Project Path="Tube.Server/Tube.Server.csproj" />
+</Solution>

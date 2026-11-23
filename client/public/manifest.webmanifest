@@ -1,7 +1,7 @@
 {
   "id": "/",
-  "name": "Station",
-  "short_name": "Station",
+  "name": "Tube",
+  "short_name": "Tube",
   "description": "A lightweight YouTube Music player.",
   "start_url": "/",
   "scope": "/",

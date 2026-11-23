@@ -1,21 +1,21 @@
 <#
 .SYNOPSIS
-  Builds the Windows bundle: dist-windows\Station\ and dist-windows\Station-<version>-win-x64.zip.
+  Builds the Windows bundle: dist-windows\Tube\ and dist-windows\Tube-<version>-win-x64.zip.
 
 .DESCRIPTION
   Layout of the bundle:
-    Station.exe            the app (needs the .NET 11 Desktop Runtime and WebView2, both standard on Windows 11)
-    station.json           settings (created with defaults if missing)
-    server\station-server.exe  the Station server (Native AOT, no runtime needed)
+    Tube.exe            the app (needs the .NET 11 Desktop Runtime and WebView2, both standard on Windows 11)
+    tube.json           settings (created with defaults if missing)
+    server\tube-server.exe  the Tube server (Native AOT, no runtime needed)
     web\                   the web client the server serves
-  yt-dlp is not bundled: install it (winget install yt-dlp.yt-dlp) or drop yt-dlp.exe next to Station.exe.
+  yt-dlp is not bundled: install it (winget install yt-dlp.yt-dlp) or drop yt-dlp.exe next to Tube.exe.
 
 .EXAMPLE
   pwsh windows/publish.ps1
 #>
 $ErrorActionPreference = 'Stop'
 $root = Resolve-Path (Join-Path $PSScriptRoot '..')
-$out = Join-Path $root 'dist-windows\Station'
+$out = Join-Path $root 'dist-windows\Tube'
 # One version source: client/package.json (the web client, Tizen config.xml and this bundle).
 $version = (Get-Content -Raw (Join-Path $root 'client\package.json') | ConvertFrom-Json).version
 
@@ -34,26 +34,28 @@ try {
 Copy-Item -Recurse (Join-Path $root 'client\dist') (Join-Path $out 'web')
 
 Step 'Server (Native AOT)'
-dotnet publish (Join-Path $root 'server\Station.Server') -c Release -r win-x64 -o (Join-Path $out 'server') --nologo
+dotnet publish (Join-Path $root 'server\Tube.Server') -c Release -r win-x64 -o (Join-Path $out 'server') --nologo
 Check 'server publish'
 Get-ChildItem (Join-Path $out 'server') -Include *.pdb, *.staticwebassets.*.json -Recurse | Remove-Item
 
 Step 'Windows app'
-dotnet publish (Join-Path $root 'windows\Station.Windows') -c Release -o $out --nologo -p:Version=$version
+dotnet publish (Join-Path $root 'windows\Tube.Windows') -c Release -o $out --nologo -p:Version=$version
 Check 'app publish'
 Get-ChildItem $out -File | Where-Object { $_.Extension -in '.pdb', '.xml' } | Remove-Item
 
-$json = Join-Path $out 'station.json'
+$json = Join-Path $out 'tube.json'
 if (-not (Test-Path $json)) {
   @'
 {
-  // Empty: Station starts its own server. Or point it at one elsewhere, e.g. "http://192.168.1.20:7336".
+  // Empty: Tube starts its own server. Or point it at one elsewhere, e.g. "http://192.168.1.20:7336".
   "server": "",
   "port": 7336,
-  // Empty: yt-dlp.exe next to Station.exe, else yt-dlp on PATH.
+  // Empty: yt-dlp.exe next to Tube.exe, else yt-dlp on PATH.
   "ytDlp": "",
   // true: closing the window keeps the music playing in the tray.
   "closeToTray": false,
+  // Path to a YouTube Music cookies.txt for the bundled server (signs in; see the README). Empty: no account.
+  "cookies": "",
   // true: low consumption (lower audio quality, smaller art, no preloading, less memory while hidden).
   "lowConsumption": false
 }
@@ -61,7 +63,7 @@ if (-not (Test-Path $json)) {
 }
 
 Step 'Zip'
-$zip = Join-Path $root "dist-windows\Station-$version-win-x64.zip"
+$zip = Join-Path $root "dist-windows\Tube-$version-win-x64.zip"
 Remove-Item $zip -ErrorAction SilentlyContinue
 Compress-Archive -Path (Join-Path $out '*') -DestinationPath $zip
 $size = (Get-ChildItem -Recurse $out | Measure-Object Length -Sum).Sum / 1MB

@@ -1,5 +1,5 @@
 import { artPx, isLow } from './low'
-// Talks to the Station server. Types mirror server/Station.Server/Models.cs.
+// Talks to the Tube server. Types mirror server/Tube.Server/Models.cs.
 
 export interface Ref {
   id: string
@@ -63,6 +63,47 @@ export interface RadioResult {
   continuation?: string
 }
 
+/** "anonymous" (no account), "signedIn", or "expired" (the server's cookies were refused). */
+export type AccountState = 'anonymous' | 'signedIn' | 'expired'
+
+export interface Info {
+  name: string
+  version: string
+  extractor: boolean
+  /** Missing on servers older than the account feature. */
+  account?: AccountState
+  accountName?: string
+}
+
+export interface LibraryResult {
+  playlists: Card[]
+  liked: Track[]
+  albums: Card[]
+  artists: Card[]
+  history: Track[]
+}
+
+export type Rating = 'like' | 'dislike' | 'none'
+
+export interface PlaylistOption {
+  id: string
+  title: string
+  thumb: string
+  /** The song is already in it. */
+  contains: boolean
+}
+
+/** The server's /api/info name. "station" and "tunebox" are the app's former names (deprecated). */
+export function isTubeServer(name: string): boolean {
+  return name === 'tube' || name === 'station' || name === 'tunebox'
+}
+
+/** Called when a server answer says the account's sign-in expired (X-Tube-Account: expired). */
+let onExpired: () => void = () => undefined
+export function setExpiredHandler(fn: () => void): void {
+  onExpired = fn
+}
+
 /** Turns what the user typed into a base URL: adds http:// and the default port, drops a trailing slash. */
 export function normalizeServer(input: string): string {
   let s = input.trim()
@@ -86,23 +127,43 @@ export class Api {
   constructor(public readonly base: string) {}
 
   private get<T>(path: string): Promise<T> {
-    return fetch(this.base + '/api' + path).then((res) => {
+    return this.send<T>(path, undefined)
+  }
+
+  /** POSTs JSON (the server refuses anything else for account changes). */
+  private post<T>(path: string, body: object): Promise<T> {
+    return this.send<T>(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+  }
+
+  private send<T>(path: string, init: RequestInit | undefined): Promise<T> {
+    return fetch(this.base + '/api' + path, init).then((res) => {
+      if (res.headers.get('X-Tube-Account') === 'expired') onExpired()
+      if (res.status === 204) return undefined as unknown as T
       if (res.ok) return res.json() as Promise<T>
       return res.json().then(
         (body: { error?: string }) => { throw new Error(body && body.error ? body.error : 'Server error ' + res.status) },
         () => { throw new Error('Server error ' + res.status) },
       )
     }, () => {
-      throw new Error('Cannot reach the Station server at ' + this.base)
+      throw new Error('Cannot reach the Tube server at ' + this.base)
     })
   }
 
-  info() { return this.get<{ name: string; version: string; extractor: boolean }>('/info') }
+  info() { return this.get<Info>('/info') }
   home() { return this.get<{ shelves: Shelf[] }>('/home') }
   search(q: string) { return this.get<SearchResult>('/search?q=' + encodeURIComponent(q)) }
   album(id: string) { return this.get<Collection>('/album/' + encodeURIComponent(id)) }
   playlist(id: string) { return this.get<Collection>('/playlist/' + encodeURIComponent(id)) }
   artist(id: string) { return this.get<ArtistPage>('/artist/' + encodeURIComponent(id)) }
+
+  // ---- account (401 when the server is not signed in) ----
+  library() { return this.get<LibraryResult>('/library') }
+  likeStatus(id: string) { return this.get<{ rating: Rating }>('/like/' + encodeURIComponent(id)) }
+  rate(id: string, rating: Rating) { return this.post<{ rating: Rating }>('/like/' + encodeURIComponent(id), { rating }) }
+  /** The playlists the account can add `videoId` to. */
+  myPlaylists(videoId: string) { return this.get<{ playlists: PlaylistOption[] }>('/my-playlists?id=' + encodeURIComponent(videoId)) }
+  addToPlaylist(playlistId: string, videoId: string) { return this.post<void>('/playlist/' + encodeURIComponent(playlistId) + '/add', { videoId }) }
+  createPlaylist(title: string, videoId?: string) { return this.post<{ id: string }>('/playlists', { title, videoId }) }
 
   radio(seed: RadioSeed, continuation?: string): Promise<RadioResult> {
     const parts: string[] = []

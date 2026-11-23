@@ -7,13 +7,15 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
-    <AssemblyName>Station</AssemblyName>
-    <RootNamespace>Station.Windows</RootNamespace>
-    <ApplicationIcon>station.ico</ApplicationIcon>
+    <AssemblyName>Tube</AssemblyName>
+    <RootNamespace>Tube.Windows</RootNamespace>
+    <!-- The brand files are vendored by transit-ui into windows/Station.Windows/ (its registry still says
+         "station"); they stay there until transit-ui renames the app and syncs them here. -->
+    <ApplicationIcon>..\Station.Windows\station.ico</ApplicationIcon>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
     <!-- publish.ps1 passes the version from client/package.json (the one version source). -->
     <Version>0.1.0</Version>
-    <Product>Station</Product>
+    <Product>Tube</Product>
     <Company>Lucas Lobasso</Company>
     <!-- Framework-dependent single file: a ~1 MB exe on top of the .NET Desktop Runtime. -->
     <SelfContained>false</SelfContained>
@@ -27,9 +29,9 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <EmbeddedResource Include="station.ico" LogicalName="station.ico" />
+    <EmbeddedResource Include="..\Station.Windows\station.ico" LogicalName="tube.ico" />
     <!-- From transit-ui (sync.mjs): the tray glyph. tray-*.png are the same sizes as loose PNGs. -->
-    <EmbeddedResource Include="tray.ico" LogicalName="tray.ico" />
+    <EmbeddedResource Include="..\Station.Windows\tray.ico" LogicalName="tray.ico" />
   </ItemGroup>
 
   <ItemGroup>

@@ -4,20 +4,25 @@ import { artistNames } from '../../player'
 import { useApp, ScreenFrame } from '../app'
 import { Art, Button, EmptyState, ErrorText, Icon, Loader, TrackList, useAsync } from '../components'
 import { Ctl, PlayButton, SeekBar, usePlayerState } from '../PlayerBar'
+import { useAccount, useRating } from '../../account'
+import { DISLIKE_ICON, LIKE_ICON, LIKED_ICON, openPlaylistPicker, openTrackMenu, useRate } from '../overlays'
 
 type Tab = 'next' | 'album'
 
 export function NowPlaying(props: { active: boolean }) {
-  const { player, nav } = useApp()
+  const { api, player, nav } = useApp()
   const s = usePlayerState()
   const t = s.index >= 0 ? s.tracks[s.index] : null
   const [tab, setTab] = useState<Tab>('next')
+  const signedIn = useAccount().state === 'signedIn'
+  const rating = useRating(signedIn && t ? t.id : undefined, (id) => api.likeStatus(id).then((r) => r.rating))
+  const doRate = useRate()
 
   if (!t) {
     return (
       <ScreenFrame active={props.active}>
         <h1 class="page-title">Playing</h1>
-        <EmptyState icon="music" title="Nothing playing yet" text="Pick a song, an album or an artist's radio. Station keeps the music going with a radio when the queue ends.">
+        <EmptyState icon="music" title="Nothing playing yet" text="Pick a song, an album or an artist's radio. Tube keeps the music going with a radio when the queue ends.">
           <Button first onClick={() => nav.tab({ name: 'home' })}><Icon name="home" />Home</Button>
           <Button onClick={() => nav.tab({ name: 'search' })}><Icon name="search" />Search</Button>
         </EmptyState>
@@ -53,6 +58,14 @@ export function NowPlaying(props: { active: boolean }) {
             <Ctl icon="skip-next" title="Next" onClick={() => player.next()} />
             <Ctl icon={s.repeat === 'one' ? 'repeat-one' : 'repeat'} title={repeatTitle} on={s.repeat !== 'off'} onClick={() => player.cycleRepeat()} />
           </div>
+          {signedIn ? (
+            <div class="now-ctl now-actions">
+              <Ctl icon={rating === 'like' ? LIKED_ICON : LIKE_ICON} title={rating === 'like' ? 'Liked (press to undo)' : 'Like'} on={rating === 'like'} onClick={() => doRate(t.id, 'like')} />
+              <Ctl icon={DISLIKE_ICON} title={rating === 'dislike' ? 'Disliked (press to undo)' : 'Dislike'} on={rating === 'dislike'} onClick={() => doRate(t.id, 'dislike')} />
+              <Ctl icon="playlist-add" title="Add to playlist" onClick={() => openPlaylistPicker(t)} />
+              <Ctl icon="more-vertical" title="More" onClick={() => openTrackMenu(t)} />
+            </div>
+          ) : null}
         </div>
       </div>
       <section class="now-queue">
@@ -65,7 +78,7 @@ export function NowPlaying(props: { active: boolean }) {
             ? <AlbumTab key={albumId} id={albumId} currentId={t.id} currentTitle={t.title} />
             : s.tracks.length > s.index + 1
               ? <TrackList tracks={s.tracks.slice(s.index + 1)} showArt onPlay={(i) => player.jump(s.index + 1 + i)} />
-              : <EmptyState icon="radio" title="The queue is empty" text="Station continues with a radio when this song ends." class="empty-compact" />}
+              : <EmptyState icon="radio" title="The queue is empty" text="Tube continues with a radio when this song ends." class="empty-compact" />}
         </div>
       </section>
     </ScreenFrame>

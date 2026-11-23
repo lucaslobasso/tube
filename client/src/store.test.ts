@@ -16,18 +16,24 @@ function fakeStorage(init: Record<string, string>) {
 afterEach(() => vi.unstubAllGlobals())
 
 describe('migrateOldKeys', () => {
-  it('copies tunebox:* to station:* and removes the old keys', () => {
+  it('copies tunebox:* to tube:* and removes the old keys', () => {
     const ls = fakeStorage({ 'tunebox:server': 'http://a:7336', 'tunebox:volume': '0.5', other: 'x' })
     vi.stubGlobal('localStorage', ls)
     migrateOldKeys()
-    expect(ls.dump()).toEqual({ 'station:server': 'http://a:7336', 'station:volume': '0.5', other: 'x' })
+    expect(ls.dump()).toEqual({ 'tube:server': 'http://a:7336', 'tube:volume': '0.5', other: 'x' })
     expect(loadServer()).toBe('http://a:7336')
   })
-  it('keeps an existing station:* value', () => {
-    const ls = fakeStorage({ 'tunebox:server': 'old', 'station:server': 'new' })
+  it('copies station:* to tube:*, preferring it over tunebox:*', () => {
+    const ls = fakeStorage({ 'tunebox:server': 'oldest', 'station:server': 'old', 'station:low': '1' })
     vi.stubGlobal('localStorage', ls)
     migrateOldKeys()
-    expect(ls.dump()).toEqual({ 'station:server': 'new' })
+    expect(ls.dump()).toEqual({ 'tube:server': 'old', 'tube:low': '1' })
+  })
+  it('keeps an existing tube:* value', () => {
+    const ls = fakeStorage({ 'tunebox:server': 'old', 'station:server': 'older', 'tube:server': 'new' })
+    vi.stubGlobal('localStorage', ls)
+    migrateOldKeys()
+    expect(ls.dump()).toEqual({ 'tube:server': 'new' })
   })
   it('does nothing without storage', () => {
     expect(() => migrateOldKeys()).not.toThrow()
@@ -41,7 +47,7 @@ describe('low mode', () => {
     vi.stubGlobal('localStorage', ls)
     expect(loadLowMode()).toBe(false)
     saveLowMode(true)
-    expect(ls.dump()).toEqual({ 'station:low': '1' })
+    expect(ls.dump()).toEqual({ 'tube:low': '1' })
     expect(loadLowMode()).toBe(true)
     saveLowMode(false)
     expect(loadLowMode()).toBe(false)

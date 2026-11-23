@@ -12,6 +12,7 @@ builder.WebHost.UseUrls($"http://*:{opts.Port}");
 builder.Logging.SetMinimumLevel(LogLevel.Warning);
 builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.TypeInfoResolverChain.Insert(0, TubeJson.Default));
 builder.Services.AddCors();
+builder.Services.AddSingleton(_ => new RemoteLog());
 builder.Services.AddSingleton(opts);
 var account = new Account(opts.Cookies);
 builder.Services.AddSingleton(account);
@@ -78,11 +79,16 @@ if (webFound)
             var h = ctx.Context.Response.Headers;
             if (ctx.Context.Request.Path.StartsWithSegments("/assets")) h.CacheControl = "public, max-age=31536000, immutable";
             else h.CacheControl = "no-cache";
+            // /tv/: the TV app's update bundle (manifest.json, app.js, app.css). Not hashed names, so
+            // always revalidated (above); the TV fetches it from file:// (CORS *).
+            if (ctx.Context.Request.Path.StartsWithSegments("/tv")) h.AccessControlAllowOrigin = "*";
         },
     });
 }
 
 var api = app.MapGroup("/api");
+// TV diagnostics from the Samsung app (RemoteLog.cs); open on the LAN like the rest of the API.
+api.MapRemoteLog();
 
 static IResult Bad(string why) => Results.Json(new ErrorResponse(why), TubeJson.Default.ErrorResponse, statusCode: 400);
 static IResult Upstream(string why) => Results.Json(new ErrorResponse(why), TubeJson.Default.ErrorResponse, statusCode: 502);
@@ -231,7 +237,7 @@ app.MapFallback("/api/{**rest}", () => Results.Json(new ErrorResponse("not found
 var index = Path.Combine(opts.WebDir, "index.html");
 app.MapFallback((HttpContext http) =>
 {
-    if (!HttpMethods.IsGet(http.Request.Method)) return Results.NotFound();
+    if (!HttpMethods.IsGet(http.Request.Method) || http.Request.Path.StartsWithSegments("/tv")) return Results.NotFound();
     if (!File.Exists(index)) return Results.Text("Tube server is running. No web client was found (TUBE_WEB).\n");
     http.Response.Headers.CacheControl = "no-cache";
     return Results.File(index, "text/html");

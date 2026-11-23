@@ -46,11 +46,39 @@ Windows asks once whether `tube-server` may use the network. Allow it on private
 
 ### Samsung TV
 
-Follow [client/shells/tizen/README.md](client/shells/tizen/README.md) to build and install `Tube.wgt`. On first start, type the IP of the PC running the server. The TV can use the Windows app's server while the app is open, or a server you run on its own:
+Tube is not in the Samsung store. You sideload it once; after that it updates itself from your Tube server (when that server is the Docker image).
 
-```
-server\tube-server.exe          (from the Windows bundle; or `dotnet run` in server/)
-```
+**Install (first time)**
+
+1. Put the TV in Developer Mode: open **Apps**, type `12345` on the remote, turn **Developer mode** on, enter the IP address of the PC that will run Apps2Samsung as the host PC, then restart the TV.
+2. Build the package:
+
+   ```bash
+   cd client
+   npm install
+   npm run wgt      # builds the TV app and writes client/dist-tizen/Tube.wgt (unsigned)
+   ```
+
+3. Open [Apps2Samsung](https://github.com/Apps2Samsung/Apps2Samsung), pick the TV, choose a custom `.wgt` and select `client/dist-tizen/Tube.wgt`. Keep the default certificate and install.
+4. Open Tube on the TV and type the address of your Tube server (host and port, for example `192.168.1.10:7336`).
+
+"Author certificate not match" means an older build signed with another certificate is installed: uninstall it first, then install again.
+
+The TV can use the Windows app's server while the app is open, or a server you run on its own (the Docker image, or `server	ube-server.exe` from the Windows bundle, or `dotnet run` in `server/`).
+
+**Updates**
+
+The installed app is a small loader plus a copy of the interface. The Docker image also carries the current TV interface (served at `/tv/`). After you deploy a new image, the TV shows **Update available** (Update now / Later) a few seconds after launch, or use **Settings > TV app > Check for updates**. Updating downloads the interface, checks it against the server's checksums, stores it on the TV and restarts the app: **the music stops** (Later is focused first, so a stray Enter does not interrupt a song). Later launches start the stored interface without waiting for the network. The prompt waits only while a menu is open, not while music plays.
+
+The Windows bundle's server and `dotnet run` serve no `/tv/` folder, so a TV that uses them gets no updates; reinstall with Apps2Samsung. Reinstall also when the app says **A new TV app is needed** (the loader or the app manifest changed).
+
+**Troubleshooting**
+
+- The TV sends its errors (audio element failures, failed API calls) to the server log: `docker logs tube | grep tvlog`. The endpoint has no login, like the rest of the API; it is capped in size and rate.
+- If an update does not start (no first screen within 10 seconds, or an error before it), the app restarts on the previous version and says so; it does not offer that version again on its own (a manual check does). **Settings > TV app > Use bundled version** drops downloaded updates.
+- Signing with your own Tizen Studio certificate instead (`npm run package:tizen`), setup and debugging are described in [client/shells/tizen/README.md](client/shells/tizen/README.md).
+
+This has not been tried on a real TV yet. Expect rough edges and please report them.
 
 ### Any browser
 
@@ -111,7 +139,6 @@ Tube was called Station until v0.1.0, and Tunebox before that. Deprecated compat
 - Web client: saved `station:*` and `tunebox:*` settings move to `tube:*` (`store.ts` `migrateOldKeys`).
 - Windows app: `%LOCALAPPDATA%\Station` (or `\Tunebox`) moves to `%LOCALAPPDATA%\Tube`; `station.json` (or `tunebox.json`) is renamed to `tube.json`.
 - `windows/install.ps1`: `Move-FromStation` and `Move-FromTunebox` stop the old app, copy its settings (and a `yt-dlp.exe` next to it), move its data folder, and remove the old `Programs\Station` / `Programs\Tunebox` install and its shortcuts.
-- Still named `station` for now: the vendored transit-ui brand (accent, mark, icons, `windows/Station.Windows/station.ico` and `tray*`, which the Windows project references from there) until transit-ui renames the app and syncs it.
 
 ## Using it
 

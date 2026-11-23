@@ -1,4 +1,5 @@
 import { artPx, isLow } from './low'
+import { rlog } from './ui/transit/src/shell/remote-log'
 // Talks to the Tube server. Types mirror server/Tube.Server/Models.cs.
 
 export interface Ref {
@@ -140,11 +141,13 @@ export class Api {
       if (res.headers.get('X-Tube-Account') === 'expired') onExpired()
       if (res.status === 204) return undefined as unknown as T
       if (res.ok) return res.json() as Promise<T>
+      rlog('api', res.status + ' ' + path.split('?')[0], 'warn')
       return res.json().then(
         (body: { error?: string }) => { throw new Error(body && body.error ? body.error : 'Server error ' + res.status) },
         () => { throw new Error('Server error ' + res.status) },
       )
     }, () => {
+      rlog('api', 'cannot reach the server: ' + path.split('?')[0], 'error')
       throw new Error('Cannot reach the Tube server at ' + this.base)
     })
   }
@@ -184,7 +187,10 @@ export class Api {
 
   /** Asks the server to resolve a track ahead of time; fire and forget. */
   prepare(id: string): void {
-    fetch(this.base + '/api/prepare/' + encodeURIComponent(id) + (isLow() ? '?q=low' : '')).then(() => undefined, () => undefined)
+    fetch(this.base + '/api/prepare/' + encodeURIComponent(id) + (isLow() ? '?q=low' : '')).then(
+      (res) => { if (!res.ok) rlog('api', 'prepare ' + id + ' failed: ' + res.status, 'warn') },
+      () => rlog('api', 'prepare ' + id + ': server not reachable', 'warn'),
+    )
   }
 }
 

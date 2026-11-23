@@ -9,9 +9,8 @@
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <AssemblyName>Tube</AssemblyName>
     <RootNamespace>Tube.Windows</RootNamespace>
-    <!-- The brand files are vendored by transit-ui into windows/Station.Windows/ (its registry still says
-         "station"); they stay there until transit-ui renames the app and syncs them here. -->
-    <ApplicationIcon>..\Station.Windows\station.ico</ApplicationIcon>
+    <!-- The brand files are vendored by transit-ui (sync.mjs) into this folder. -->
+    <ApplicationIcon>tube.ico</ApplicationIcon>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
     <!-- publish.ps1 passes the version from client/package.json (the one version source). -->
     <Version>0.1.0</Version>
@@ -29,9 +28,9 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <EmbeddedResource Include="..\Station.Windows\station.ico" LogicalName="tube.ico" />
+    <EmbeddedResource Include="tube.ico" LogicalName="tube.ico" />
     <!-- From transit-ui (sync.mjs): the tray glyph. tray-*.png are the same sizes as loose PNGs. -->
-    <EmbeddedResource Include="..\Station.Windows\tray.ico" LogicalName="tray.ico" />
+    <EmbeddedResource Include="tray.ico" LogicalName="tray.ico" />
   </ItemGroup>
 
   <ItemGroup>

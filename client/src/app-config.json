@@ -1,0 +1,7 @@
+{
+  "id": "tube",
+  "name": "Tube",
+  "storagePrefix": "tube:",
+  "tokenHeader": null,
+  "wgtName": "Tube.wgt"
+}

@@ -1,6 +1,6 @@
 namespace Tube.Server;
 
-public sealed record Options(int Port, string YtDlp, string Lang, string Region, string ClientVersion, string WebDir, string YtDlpClients,
+public sealed record Options(int Port, string Lang, string Region, string ClientVersion, string WebDir,
     string? ResolverUrl = null, string? ResolverToken = null, string? Cookies = null, string? ResolverAccountToken = null)
 {
     public const string Version = "0.1.0";
@@ -20,15 +20,12 @@ public sealed record Options(int Port, string YtDlp, string Lang, string Region,
 
         return new Options(
             port,
-            S(c, "TUBE_YTDLP", "yt-dlp"),
             S(c, "TUBE_LANG", "en"),
             // Empty means YouTube picks the region from the server's IP.
             S(c, "TUBE_REGION", ""),
             S(c, "TUBE_CLIENT_VERSION", "1.20251110.01.00"),
             S(c, "TUBE_WEB", Path.Combine(AppContext.BaseDirectory, "web")),
-            // yt-dlp's YouTube clients ("none" = yt-dlp's own choice). See Resolver.Args.
-            S(c, "TUBE_YTDLP_CLIENTS", "default,-tv_samsung,-tv,-tv_simply") is var cl && cl == "none" ? "" : cl,
-            // Optional yt-resolver sidecar: when set, audio comes from it and yt-dlp is not run in-process.
+            // Optional yt-resolver sidecar: audio always comes from it (no yt-dlp in this server).
             NormalizeUrl(Get(c, "TUBE_RESOLVER_URL")),
             Opt(c, "TUBE_RESOLVER_TOKEN"),
             // Optional YouTube Music account: a Netscape cookies.txt, read only, reloaded when it changes.

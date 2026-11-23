@@ -1,7 +1,7 @@
 # Tube server + the shared yt-resolver sidecar that does the YouTube audio work.
 # Start with:  docker compose -f docker/compose.yaml up -d --build
 # Then open http://<this machine>:7336/ in a browser, point the TV app at <this machine's IP>,
-# and (optionally) set "server" in the Windows app's tube.json to the same address.
+# the Windows app uses http://localhost:7336 by default ("server" in its tube.json overrides it).
 #
 # yt-resolver is built from a local checkout of its repo (YT_RESOLVER_REPO, default: next to this
 # repo). If you already run yt-resolver for another app (Terminal), delete the yt-resolver service and

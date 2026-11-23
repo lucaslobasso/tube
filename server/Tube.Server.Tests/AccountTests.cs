@@ -109,7 +109,6 @@ public class AccountTests : IDisposable
 
         var a = new Account(file, clock);
         Assert.Equal("anonymous", a.State); // configured, but there is no file (yet)
-        Assert.Null(a.CookiesFile);
 
         File.WriteAllText(file, "# Netscape HTTP Cookie File\n.youtube.com\tTRUE\t/\tTRUE\t0\tPREF\tx\n");
         File.SetLastWriteTimeUtc(file, DateTime.UtcNow.AddMinutes(-1));
@@ -119,7 +118,6 @@ public class AccountTests : IDisposable
         File.WriteAllText(file, Cookies);
         clock.Now = clock.Now.AddSeconds(3);
         Assert.Equal("signedIn", a.State);
-        Assert.Equal(file, a.CookiesFile);
 
         a.MarkExpired();
         Assert.Equal("expired", a.State);
@@ -396,18 +394,6 @@ public class AccountTests : IDisposable
     [InlineData("http://192.168.1.20:7336.evil.example", false)]
     public void Posts_only_come_from_this_server_the_tv_app_or_a_local_dev_server(string origin, bool ok) =>
         Assert.Equal(ok, Post.Allowed(origin, "http://192.168.1.20:7336"));
-
-    [Fact]
-    public void In_process_audio_passes_cookies_only_when_signed_in_and_caches_apart()
-    {
-        var signed = Resolver.Args("IluRBvnYMoY", "default", false, cookies: "/tmp/copy.txt");
-        Assert.Equal("/tmp/copy.txt", signed[signed.IndexOf("--cookies") + 1]);
-        Assert.True(signed.IndexOf("--cookies") < signed.IndexOf("--"));
-        Assert.DoesNotContain("--cookies", Resolver.Args("IluRBvnYMoY", "default", false));
-        Assert.NotEqual(Resolver.Key("IluRBvnYMoY", false, true), Resolver.Key("IluRBvnYMoY", false, false));
-        Assert.NotEqual(Resolver.Key("IluRBvnYMoY", true, true), Resolver.Key("IluRBvnYMoY", false, true));
-        Assert.Equal("IluRBvnYMoY", Resolver.Key("IluRBvnYMoY", false));
-    }
 
     [Fact]
     public void Remote_audio_sends_the_account_header_only_when_signed_in_with_a_token()

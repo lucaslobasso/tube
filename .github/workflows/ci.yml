@@ -57,7 +57,7 @@ jobs:
           curl -sf localhost:7336/ | grep -q '<div id="app">' || { echo "web client not served"; exit 1; }
           curl -sf "localhost:7336/api/search?q=daft%20punk" | python3 -c "import json,sys; r=json.load(sys.stdin); n=len(r['songs']); print('search songs:', n); sys.exit(0 if n else 1)"
           curl -sf localhost:7336/api/home | python3 -c "import json,sys; print('home shelves:', len(json.load(sys.stdin)['shelves']))"
-          # Audio from a datacenter IP is often refused by YouTube ("confirm you're not a bot"), so this only reports.
+          # No sidecar here, so audio answers 503 (yt-resolver is not configured); this only reports.
           code=$(curl -s -o /tmp/stream.bin -w '%{http_code}' -H 'Range: bytes=0-99999' localhost:7336/api/stream/wU26xVT_vBU)
           echo "stream status from the CI runner: $code (informational)"
           [ "$code" = "206" ] || head -c 400 /tmp/stream.bin; echo

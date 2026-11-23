@@ -40,36 +40,12 @@ public class LogicTests
         Assert.Equal("s3", a.ResolverAccountToken);
     }
 
-    [Theory]
-    [InlineData("bytes=0-", 0L, null)]
-    [InlineData("bytes=100-199", 100L, 199L)]
-    [InlineData(" bytes=5-5 ", 5L, 5L)]
-    public void ParseRange_accepts_single_ranges(string header, long start, long? end)
-    {
-        var r = MediaClient.ParseRange(header);
-        Assert.NotNull(r);
-        Assert.Equal(start, r!.Value.start);
-        Assert.Equal(end, r.Value.end);
-    }
-
-    [Theory]
-    [InlineData(null)]
-    [InlineData("")]
-    [InlineData("bytes=-500")]
-    [InlineData("bytes=0-1,5-6")]
-    [InlineData("bytes=9-3")]
-    [InlineData("items=0-1")]
-    public void ParseRange_rejects_the_rest(string? header) => Assert.Null(MediaClient.ParseRange(header));
-
     [Fact]
-    public void Resolver_accepts_only_googlevideo_https()
+    public void Audio_hosts_are_only_googlevideo()
     {
-        var src = Resolver.Source("https://rr1---sn-abc.googlevideo.com/videoplayback?expire=1795028230&itag=140", "m4a");
-        Assert.Equal("audio/mp4", src.MimeType);
-        Assert.Equal(DateTimeOffset.FromUnixTimeSeconds(1795028230), src.Expires);
-        Assert.Throws<ResolveException>(() => Resolver.Source("http://rr1.googlevideo.com/x", "m4a"));
-        Assert.Throws<ResolveException>(() => Resolver.Source("https://evil.example/x?.googlevideo.com", "m4a"));
-        Assert.Throws<ResolveException>(() => Resolver.Source("file:///etc/passwd", "m4a"));
+        Assert.True(Resolver.IsYouTubeMedia("rr1---sn-abc.googlevideo.com"));
+        Assert.False(Resolver.IsYouTubeMedia("evil.example"));
+        Assert.False(Resolver.IsYouTubeMedia("googlevideo.com.evil.example"));
     }
 
     [Theory]
@@ -87,28 +63,6 @@ public class LogicTests
     [InlineData("https://127.0.0.1/abc", false)]
     [InlineData("not a url", false)]
     public void Image_proxy_only_fetches_google_image_hosts(string url, bool ok) => Assert.Equal(ok, Images.Allowed(url, out _));
-
-    [Fact]
-    public void Resolver_skips_tv_clients_until_a_url_was_refused()
-    {
-        var normal = Resolver.Args("IluRBvnYMoY", "default,-tv", false);
-        Assert.Contains("youtube:player_client=default,-tv", normal);
-        Assert.Equal("https://music.youtube.com/watch?v=IluRBvnYMoY", normal[^1]);
-        Assert.Equal("--", normal[^2]);
-        var retry = Resolver.Args("IluRBvnYMoY", "default,-tv", true);
-        Assert.DoesNotContain("--extractor-args", retry);
-        Assert.DoesNotContain("--extractor-args", Resolver.Args("IluRBvnYMoY", "", false));
-    }
-
-    [Fact]
-    public void Resolver_low_selects_the_smallest_aac_and_keeps_its_own_cache_key()
-    {
-        var low = Resolver.Args("IluRBvnYMoY", "default", false, low: true);
-        Assert.Equal("bestaudio[ext=m4a][abr<=64]/worstaudio[ext=m4a]/worstaudio", low[low.IndexOf("-f") + 1]);
-        var normal = Resolver.Args("IluRBvnYMoY", "default", false);
-        Assert.Equal("bestaudio[ext=m4a]/bestaudio[acodec^=mp4a]/bestaudio", normal[normal.IndexOf("-f") + 1]);
-        Assert.NotEqual(Resolver.Key("IluRBvnYMoY", false), Resolver.Key("IluRBvnYMoY", true));
-    }
 
     [Fact]
     public void Remote_resolver_adds_q_low_only_when_asked()

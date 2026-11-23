@@ -19,25 +19,15 @@ builder.Services.AddSingleton(account);
 builder.Services.AddSingleton(new Music(
     new HttpClient(new SocketsHttpHandler { AutomaticDecompression = DecompressionMethods.GZip, PooledConnectionLifetime = TimeSpan.FromMinutes(10), UseCookies = false })
     { Timeout = TimeSpan.FromSeconds(15) }, opts, account));
-if (opts.ResolverUrl is null) builder.Services.AddSingleton<IResolver>(new Resolver(opts, account));
-else builder.Services.AddSingleton(new RemoteResolver(opts.ResolverUrl, opts.ResolverToken, opts.ResolverAccountToken, account));
+if (opts.ResolverUrl is not null) builder.Services.AddSingleton(new RemoteResolver(opts.ResolverUrl, opts.ResolverToken, opts.ResolverAccountToken, account));
 builder.Services.AddSingleton(new Images(new HttpClient(new SocketsHttpHandler { PooledConnectionLifetime = TimeSpan.FromMinutes(10) })
 { Timeout = TimeSpan.FromSeconds(15) }));
-builder.Services.AddSingleton(new MediaClient(new HttpClient(new SocketsHttpHandler
-{
-    AutomaticDecompression = DecompressionMethods.None,
-    PooledConnectionLifetime = TimeSpan.FromMinutes(10),
-    ConnectTimeout = TimeSpan.FromSeconds(10),
-})
-{ Timeout = Timeout.InfiniteTimeSpan }));
 
 var app = builder.Build();
 
 var webFound = Directory.Exists(opts.WebDir);
 Console.WriteLine($"Tube server {Options.Version} on port {opts.Port}");
 Console.WriteLine($"  web client: {(webFound ? opts.WebDir : "not found (API only)")}");
-// Checked in the background: a cold yt-dlp start can take seconds, and the server should answer at once.
-string? ytdlpVersion = null;
 if (opts.Cookies is not null)
 {
     Console.WriteLine($"  account: cookies file {opts.Cookies} (re-read when it changes)");
@@ -46,13 +36,7 @@ if (opts.Cookies is not null)
 if (opts.Cookies is not null && opts.ResolverUrl is not null && opts.ResolverAccountToken is null)
     Console.WriteLine("  account: TUBE_RESOLVER_ACCOUNT_TOKEN is unset, so audio from yt-resolver stays anonymous");
 if (opts.ResolverUrl is not null) Console.WriteLine($"  audio: yt-resolver at {opts.ResolverUrl}");
-else _ = Resolver.Version(opts.YtDlp).ContinueWith(t =>
-{
-    ytdlpVersion = t.Result;
-    Console.WriteLine(ytdlpVersion is null
-        ? $"  WARNING: yt-dlp not found (\"{opts.YtDlp}\"). Browsing works, playback will not. Install yt-dlp or set TUBE_YTDLP."
-        : $"  yt-dlp {ytdlpVersion}");
-}, TaskScheduler.Default);
+else Console.WriteLine($"  WARNING: {Resolver.NotConfigured}. Browsing works, playback will not.");
 
 // The TV app runs from file:// and the Windows app from a local origin, so any origin may call.
 // POSTs (account changes) are also checked by Post.Refused below.
@@ -91,6 +75,7 @@ var api = app.MapGroup("/api");
 api.MapRemoteLog();
 
 static IResult Bad(string why) => Results.Json(new ErrorResponse(why), TubeJson.Default.ErrorResponse, statusCode: 400);
+static IResult NoResolver() => Results.Json(new ErrorResponse(Resolver.NotConfigured), TubeJson.Default.ErrorResponse, statusCode: 503);
 static IResult Upstream(string why) => Results.Json(new ErrorResponse(why), TubeJson.Default.ErrorResponse, statusCode: 502);
 
 // Every handler goes through here, so a YouTube hiccup becomes a clean 502, never a crash page.
@@ -108,7 +93,7 @@ static async Task<IResult> Guard(Func<Task<IResult>> f)
 api.MapGet("/info", async Task<IResult> (HttpContext ctx) =>
 {
     var remote = ctx.RequestServices.GetService<RemoteResolver>();
-    var extractor = remote is not null ? await remote.Extractor(ctx.RequestAborted) : ytdlpVersion is not null;
+    var extractor = remote is not null && await remote.Extractor(ctx.RequestAborted);
     var name = await ctx.RequestServices.GetRequiredService<Music>().AccountName();
     return Results.Json(new InfoResponse("tube", Options.Version, extractor, account.State, name), TubeJson.Default.InfoResponse);
 });
@@ -162,24 +147,19 @@ api.MapGet("/img", (HttpContext ctx, Images images, string? u) => Guard(async ()
 api.MapGet("/prepare/{id}", (HttpContext ctx, string id, string? q) =>
 {
     if (!Ids.Video(id)) return Bad("invalid id");
-    var low = q == "low";
-    if (ctx.RequestServices.GetService<RemoteResolver>() is { } remote)
-    {
-        remote.Prepare(id, low);
-        return Results.NoContent();
-    }
-    _ = ctx.RequestServices.GetRequiredService<IResolver>().Resolve(id, low).ContinueWith(t => _ = t.Exception, TaskScheduler.Default);
+    if (ctx.RequestServices.GetService<RemoteResolver>() is not { } remote) return NoResolver();
+    remote.Prepare(id, q == "low");
     return Results.NoContent();
 });
 
-api.MapMethods("/stream/{id}", ["GET", "HEAD"], async (HttpContext ctx, MediaClient media, string id, string? q) =>
+api.MapMethods("/stream/{id}", ["GET", "HEAD"], async (HttpContext ctx, string id, string? q) =>
 {
     if (!Ids.Video(id)) { await Bad("invalid id").ExecuteAsync(ctx); return; }
     var low = q == "low"; // low consumption: smaller audio stream
+    if (ctx.RequestServices.GetService<RemoteResolver>() is not { } remote) { await NoResolver().ExecuteAsync(ctx); return; }
     try
     {
-        if (ctx.RequestServices.GetService<RemoteResolver>() is { } remote) await remote.Proxy(ctx, id, low);
-        else await media.Proxy(ctx, ctx.RequestServices.GetRequiredService<IResolver>(), id, low);
+        await remote.Proxy(ctx, id, low);
     }
     catch (ResolveException e) when (!ctx.Response.HasStarted) { await Upstream(e.Message).ExecuteAsync(ctx); }
     catch (HttpRequestException e) when (!ctx.Response.HasStarted) { await Upstream("audio unreachable: " + e.Message).ExecuteAsync(ctx); }

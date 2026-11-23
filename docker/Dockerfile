@@ -9,6 +9,8 @@ WORKDIR /src/client
 COPY client/package.json client/package-lock.json ./
 RUN npm ci --no-fund --no-audit
 COPY client/ ./
+# transit:verify also checks the vendored Windows app icons
+COPY windows/Tube.Windows/*.ico windows/Tube.Windows/*.png /src/windows/Tube.Windows/
 RUN npm run transit:verify && npm run build && npm run build:tizen
 
 # ---- server (Native AOT) ---------------------------------------------------------------------

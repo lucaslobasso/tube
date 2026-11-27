@@ -39,6 +39,26 @@ export function Settings(props: { active: boolean }) {
       <h1 class="page-title">Settings</h1>
       <div class="settings">
         <section class="panel">
+          <h2 class="panel-title"><Icon name="user" />Account</h2>
+          <div class="panel-rows">
+            <div class="kv">
+              <span class="kv-key">YouTube Music</span>
+              {acct.state === 'expired'
+                ? <span class="kv-val"><ErrorText text={accountLabel(acct)} /></span>
+                : <span class={'kv-val' + (acct.state === 'signedIn' ? ' status-ok' : '')}>{acct.state === 'signedIn' ? <Icon name="check-circle" /> : null}{accountLabel(acct)}</span>}
+            </div>
+          </div>
+          <p class="field-hint">
+            {acct.state === 'signedIn'
+              ? 'Home is your own, the Library tab shows your playlists, likes, albums, artists and history, and songs can be liked and added to playlists.'
+              : 'Sign in to get your own Home, a Library tab, likes and playlists.'}
+            {' '}The account lives on the server, not in this app: open a private browser window, sign in at music.youtube.com,
+            export the cookies as cookies.txt (Netscape format, with a cookies.txt browser extension), close that window without
+            signing out, and save the file where the server reads it (<span class="no-liga">TUBE_COOKIES</span>; in Docker,
+            <span class="no-liga"> docker/account/cookies.txt</span>). No restart is needed. When the sign-in expires, export the cookies again.
+          </p>
+        </section>
+        <section class="panel">
           <h2 class="panel-title"><Icon name="server" />Server</h2>
           <Loader state={info}>
             {(i) => (
@@ -66,26 +86,6 @@ export function Settings(props: { active: boolean }) {
           ) : (
             <p class="hint">The Windows app's server is set in <span class="no-liga">tube.json</span> next to Tube.exe.</p>
           )}
-        </section>
-        <section class="panel">
-          <h2 class="panel-title"><Icon name="user" />Account</h2>
-          <div class="panel-rows">
-            <div class="kv">
-              <span class="kv-key">YouTube Music</span>
-              {acct.state === 'expired'
-                ? <span class="kv-val"><ErrorText text={accountLabel(acct)} /></span>
-                : <span class={'kv-val' + (acct.state === 'signedIn' ? ' status-ok' : '')}>{acct.state === 'signedIn' ? <Icon name="check-circle" /> : null}{accountLabel(acct)}</span>}
-            </div>
-          </div>
-          <p class="field-hint">
-            {acct.state === 'signedIn'
-              ? 'Home is your own, the Library tab shows your playlists, likes, albums, artists and history, and songs can be liked and added to playlists.'
-              : 'Sign in to get your own Home, a Library tab, likes and playlists.'}
-            {' '}The account lives on the server, not in this app: open a private browser window, sign in at music.youtube.com,
-            export the cookies as cookies.txt (Netscape format, with a cookies.txt browser extension), close that window without
-            signing out, and save the file where the server reads it (<span class="no-liga">TUBE_COOKIES</span>; in Docker,
-            <span class="no-liga"> docker/account/cookies.txt</span>). No restart is needed. When the sign-in expires, export the cookies again.
-          </p>
         </section>
         <section class="panel">
           <h2 class="panel-title"><Icon name="music" />Low consumption</h2>

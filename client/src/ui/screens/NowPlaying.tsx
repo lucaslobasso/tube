@@ -37,6 +37,8 @@ export function NowPlaying(props: { active: boolean }) {
 
   return (
     <ScreenFrame active={props.active} class="now" fixed>
+      {/* The song's art, blown up and blurred behind the screen: colour for the glass queue panel. */}
+      <div class="art-backdrop" aria-hidden="true"><Art src={t.thumb} px={120} class="art-backdrop-img" /></div>
       <div class="now-main">
         <Art src={t.thumb} px={720} class="now-art" />
         <div class="now-info">
@@ -68,7 +70,7 @@ export function NowPlaying(props: { active: boolean }) {
           ) : null}
         </div>
       </div>
-      <section class="now-queue">
+      <section class="now-queue glass">
         <div class="tabs" role="tablist">
           <TabButton label="Up next" on={shown === 'next'} onClick={() => setTab('next')} />
           {albumId ? <TabButton label="Album" on={shown === 'album'} onClick={() => setTab('album')} /> : null}

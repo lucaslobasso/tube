@@ -124,6 +124,30 @@ export function thumb(url: string, px: number): string {
   return url.replace(/=w\d+-h\d+[^/]*$/, '=w' + px + '-h' + px + '-l90-rj')
 }
 
+// ---- server reachability (the nav's status dot) ------------------------------------------
+// Every API answer says the server is up; a request that never got an answer says it is down.
+// null until the first request finishes.
+let reachable: boolean | null = null
+const reachListeners: Array<(r: boolean) => void> = []
+
+export function serverReachable(): boolean | null {
+  return reachable
+}
+
+export function onReachableChange(fn: (r: boolean) => void): () => void {
+  reachListeners.push(fn)
+  return () => {
+    const i = reachListeners.indexOf(fn)
+    if (i >= 0) reachListeners.splice(i, 1)
+  }
+}
+
+function setReachable(r: boolean): void {
+  if (reachable === r) return
+  reachable = r
+  for (const fn of reachListeners.slice()) fn(r)
+}
+
 export class Api {
   constructor(public readonly base: string) {}
 
@@ -138,6 +162,7 @@ export class Api {
 
   private send<T>(path: string, init: RequestInit | undefined): Promise<T> {
     return fetch(this.base + '/api' + path, init).then((res) => {
+      setReachable(true)
       if (res.headers.get('X-Tube-Account') === 'expired') onExpired()
       if (res.status === 204) return undefined as unknown as T
       if (res.ok) return res.json() as Promise<T>
@@ -147,6 +172,7 @@ export class Api {
         () => { throw new Error('Server error ' + res.status) },
       )
     }, () => {
+      setReachable(false)
       rlog('api', 'cannot reach the server: ' + path.split('?')[0], 'error')
       throw new Error('Cannot reach the Tube server at ' + this.base)
     })

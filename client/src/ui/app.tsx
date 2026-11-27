@@ -5,7 +5,7 @@
 import { createContext } from 'preact'
 import { useContext, useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import type { ComponentChildren } from 'preact'
-import { Api, isTubeServer, normalizeServer, setExpiredHandler } from '../api'
+import { Api, isTubeServer, normalizeServer, onReachableChange, serverReachable, setExpiredHandler } from '../api'
 import { markExpired, onAccountChange, setAccountFromInfo, takeExpiredToast, useAccount } from '../account'
 import { actionFor, isTizen, isWindowsApp, leaveApp, onHostMessage, postToHost, registerRemoteKeys } from '../platform'
 import type { Action } from '../platform'
@@ -17,7 +17,8 @@ import { focusEl, focused, keysMode, move, pushScope, setPointerAnchor } from '.
 import { Button, ErrorText, TextField } from './components'
 import { PlayerBar, usePlayerState } from './PlayerBar'
 import { Nav as ShellNav } from './transit/src/Nav'
-import type { NavItem } from './transit/src/Nav'
+import type { NavStatus } from './transit/src/Nav'
+import { FOOT, barOrder, navItems, tabOf } from './tabs'
 import { inShell, rememberMainFocus } from './transit/src/focus-shell'
 import markSvg from './transit/mark.svg?raw'
 import { ArtistScreen } from './screens/Artist'
@@ -169,35 +170,32 @@ export function focusInside(el: HTMLElement): boolean {
   return focusEl(pick)
 }
 
-const ITEMS: NavItem[] = [
-  { id: 'home', label: 'Home', icon: 'home' },
-  { id: 'search', label: 'Search', icon: 'search' },
-  { id: 'now', label: 'Playing', icon: 'queue' },
-]
-/** Shown after Search while the server is signed in to YouTube Music. */
-const LIBRARY: NavItem = { id: 'library', label: 'Library', icon: 'library' }
-
-/** The nav items: Library only when signed in. */
-export function navItems(signedIn: boolean): NavItem[] {
-  return signedIn ? [ITEMS[0], ITEMS[1], LIBRARY, ITEMS[2]] : ITEMS
+/** The server's reachability as the nav shows it (api.ts tracks every request). */
+function useReachable(): boolean | null {
+  const [r, setR] = useState(serverReachable)
+  useEffect(() => {
+    setR(serverReachable())
+    return onReachableChange(setR)
+  }, [])
+  return r
 }
-const FOOT: NavItem[] = [{ id: 'settings', label: 'Settings', icon: 'settings' }]
 
 /**
- * The tab a stack belongs to. tab() keeps [home, section], so the section is entry 1; pages
- * opened from a section (album, artist) keep that section lit.
+ * The shell nav (Search, Home, Library, Playing, Settings; tabs.ts). Its own component so player
+ * updates (the Playing dot) re-render only it. No now-playing mini (the player bar has it) and no
+ * account item (Settings > Account).
  */
-export function tabOf(stack: { route: Route }[]): string {
-  const r = (stack[1] || stack[0]).route
-  return r.name === 'search' || r.name === 'library' || r.name === 'now' || r.name === 'settings' ? r.name : 'home'
-}
-
-/** The shell nav. Its own component so player updates (the Playing dot) re-render only it. */
 function AppNav(props: { current: string }) {
   const { nav } = useApp()
   const s = usePlayerState()
-  const signedIn = useAccount().state === 'signedIn'
-  const items = navItems(signedIn).map((i) => (i.id === 'now' && s.playing ? { id: i.id, label: i.label, icon: i.icon, badge: true } : i))
+  const acct = useAccount()
+  const signedIn = acct.state === 'signedIn'
+  const online = useReachable()
+  const status: NavStatus = {
+    online,
+    text: online === true ? 'Tube server online' : online === false ? 'Tube server offline' : 'Connecting…',
+  }
+  const items = navItems(signedIn, s.playing)
   const onSelect = (id: string, info: { reselect: boolean }) => {
     if (info.reselect) {
       nav.toSectionRoot()
@@ -216,7 +214,10 @@ function AppNav(props: { current: string }) {
     }
     nav.tab({ name: id } as Route)
   }
-  return <ShellNav brand={{ name: 'Tube', markSvg }} items={items} footerItems={FOOT} current={props.current} onSelect={onSelect} />
+  return (
+    <ShellNav brand={{ name: 'Tube', markSvg }} items={items} footerItems={FOOT} barOrder={barOrder(items)} status={status}
+      current={props.current} onSelect={onSelect} variant="glass" />
+  )
 }
 
 function Main(props: { server: string; setServer(url: string | null): void }) {
@@ -231,6 +232,10 @@ function Main(props: { server: string; setServer(url: string | null): void }) {
   const ownPops = useRef(0)
   const low = useLow()
   const sheetOpen = useSheetOpen()
+  // Low consumption also drops the glass blur (transit-ui glass.web.css reads html.glass-off).
+  useEffect(() => {
+    document.documentElement.classList.toggle('glass-off', low)
+  }, [low])
 
   useEffect(() => () => { player.pause() }, [player])
 

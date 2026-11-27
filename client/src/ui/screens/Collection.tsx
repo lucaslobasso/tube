@@ -15,6 +15,7 @@ export function CollectionScreen(props: { active: boolean; kind: 'album' | 'play
       <Loader state={state}>
         {(c) => (
           <>
+            <div class="art-backdrop art-backdrop-top" aria-hidden="true"><Art src={c.thumb} px={120} class="art-backdrop-img" /></div>
             <header class="hero">
               <Art src={c.thumb} px={400} class="hero-art" />
               <div class="hero-text">

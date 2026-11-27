@@ -1,4 +1,4 @@
-/* Tube on transit-ui. Loaded after transit-ui's fonts, tokens, accent (Tube red), base components and shell nav (main.tsx); this file only adds Tube's own pieces, on tokens.
+/* Tube on transit-ui. Loaded after transit-ui's fonts, tokens, accent (Tube's ember theme), base components and shell nav (main.tsx); this file only adds Tube's own pieces, on tokens.
    Root sizing comes from tokens.css. Chromium 63 (Tizen 5.0) rules: no flex gap, inset, clamp,
    aspect-ratio, :is, :focus-visible; env() only inside @supports. Animate only transform and
    opacity. Hover styles are gated behind html:not(.tv). */
@@ -18,7 +18,7 @@ h1, h2, p { margin: 0; }
 
 /* ---- layout: nav (nav.css) + stage + fixed player bar ----------------------------------- */
 
-.app { position: fixed; top: 0; left: 0; right: 0; bottom: 0; }
+.app { position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: var(--bg-ambient), var(--bg); }
 /* The player bar's height: nav.css reads --player-h so .app-stage stops above the bar. */
 .app-shell { --player-h: 7.6rem; }
 .screen {
@@ -31,9 +31,15 @@ h1, h2, p { margin: 0; }
   overflow-y: auto;
   padding: var(--s6) var(--pad) var(--s7);
   -webkit-overflow-scrolling: touch;
+  /* Its own stacking context, so an .art-backdrop (z -1) paints under the content. */
+  z-index: 0;
 }
 /* More specific than any screen's own display (Now playing is a flex box), so hidden always wins. */
 .screen.screen-hidden { display: none; }
+/* Web: the screens run under the glass player bar (it blurs them) and pad themselves clear of
+   it. The TV keeps the stage above the bar: no blur there, and d-pad focus never hides under it. */
+html:not(.tv) .app-stage { bottom: var(--nav-offset-bottom); }
+html:not(.tv) .screen { padding-bottom: calc(var(--player-h) + var(--s6)); }
 .screen::-webkit-scrollbar, .now-queue-list::-webkit-scrollbar { width: 0.6rem; }
 .screen::-webkit-scrollbar-thumb, .now-queue-list::-webkit-scrollbar-thumb { background: var(--surface-3); border-radius: var(--r-pill); }
 .screen::-webkit-scrollbar-track, .now-queue-list::-webkit-scrollbar-track { background: transparent; }
@@ -50,6 +56,8 @@ h1, h2, p { margin: 0; }
   overflow: hidden;
   text-overflow: ellipsis;
 }
+/* Library: its title on a strip of Ivory Mist paper (transit --paper), the account's own space. */
+.page-title-paper { display: inline-block; padding: 0.3rem 1.6rem 0.5rem; border-radius: var(--r-lg); background: var(--paper); color: var(--on-paper); box-shadow: var(--shadow-1); }
 .hint { margin: var(--s2) 0; color: var(--muted); font-size: var(--fs-sm); }
 .section { margin-bottom: var(--s5); }
 .section > .section-title { margin-top: 0; }
@@ -111,6 +119,13 @@ html:not(.tv) .tile:hover .card-box { transform: scale(1.02); }
 .track-num { width: 2.6rem; text-align: right; font-size: var(--fs-sm); }
 .track-num .icon { width: 1.4rem; height: 1.4rem; color: var(--accent); }
 .list-item:focus .track-num .icon { color: var(--on-accent); }
+/* The playing track is a strip of Ivory Mist "paper" with Dark Coffee text (transit --paper);
+   focus keeps the accent fill and ring. */
+.track.is-current:not(:focus) { background: var(--paper); color: var(--on-paper); }
+.track.is-current:not(:focus) .list-title { color: var(--on-paper); }
+.track.is-current:not(:focus) .list-sub, .track.is-current:not(:focus) .track-num, .track.is-current:not(:focus) .list-side { color: rgba(var(--on-paper-rgb), 0.74); }
+.track.is-current:not(:focus) .track-num .icon, .track.is-current:not(:focus) .track-more .icon { color: var(--warm); }
+.track.is-current:not(:focus):before, .track.is-current + .list-item:before { opacity: 0; }
 
 /* ---- album / playlist / artist header ----------------------------------------------------- */
 
@@ -173,9 +188,9 @@ html:not(.tv) .tile:hover .card-box { transform: scale(1.02); }
   bottom: var(--nav-offset-bottom);
   z-index: var(--z-player);
   height: var(--player-h);
-  background: var(--surface-1);
-  box-shadow: inset 0 0.1rem 0 var(--line), 0 -0.6rem 1.6rem rgba(0, 0, 0, 0.25);
+  /* Look: transit-ui .glass-bar.glass-glow (PlayerBar.tsx), tinted with Molten Lava. */
 }
+.bar.glass-bar { background: linear-gradient(90deg, rgba(var(--warm-rgb), 0.5), rgba(var(--warm-rgb), 0.16) 55%, rgba(var(--accent-rgb), 0.06)), var(--glass-sheen), var(--glass-fill-bar); }
 /* The thin progress line along the top edge, with a taller hit area for the mouse. */
 .bar-progress { position: absolute; left: 0; right: 0; top: -0.5rem; height: 1rem; padding-top: 0.5rem; cursor: pointer; }
 .bar-progress .progress { border-radius: 0; background: var(--line); }
@@ -220,6 +235,18 @@ html:not(.tv) .ctl-play[aria-disabled="true"]:hover { background: var(--accent);
 /* ---- now playing ---------------------------------------------------------------------------- */
 
 .now { display: flex; padding-bottom: 0; }
+html:not(.tv) .now { padding-bottom: var(--player-h); }
+/* The art behind a screen (Now playing, album / playlist / artist headers), scaled up and
+   blurred: colour for the glass on top. A static layer, painted once; the TV and low
+   consumption skip it. -top: only behind the header, fading into the page. */
+.art-backdrop { position: absolute; left: 0; top: 0; z-index: -1; width: 100%; height: 100%; overflow: hidden; pointer-events: none; }
+.art-backdrop .art-backdrop-img { position: absolute; left: 0; top: 0; width: 100%; height: 100%; border-radius: 0; background: transparent; opacity: 0.5; filter: blur(4rem) saturate(1.3); transform: scale(1.3); }
+/* Molten Lava pools under the art from the bottom left (transit --warm). */
+.art-backdrop:after { content: ""; position: absolute; left: 0; top: 0; width: 100%; height: 100%; background: radial-gradient(ellipse 70% 80% at 0% 100%, rgba(var(--warm-rgb), 0.55), rgba(var(--warm-rgb), 0) 70%), linear-gradient(90deg, rgba(var(--bg-rgb), 0.35), rgba(var(--bg-rgb), 0.7)); }
+.art-backdrop-top { height: 46rem; }
+.art-backdrop-top .art-backdrop-img { opacity: 0.4; }
+.art-backdrop-top:after { background: linear-gradient(to bottom, rgba(var(--bg-rgb), 0.1), rgba(var(--bg-rgb), 0.55) 55%, var(--bg)); }
+html.tv .art-backdrop, html.glass-off .art-backdrop { display: none; }
 .now-main { display: flex; flex-direction: column; justify-content: center; flex: none; width: 46%; padding: 0 var(--s6) var(--s5) 0; }
 .now-art { width: 30rem; height: 30rem; max-width: 100%; margin-bottom: var(--s5); border-radius: var(--r-lg); box-shadow: var(--shadow-3); }
 .now-info { max-width: 44rem; }
@@ -238,7 +265,7 @@ html:not(.tv) .ctl-play[aria-disabled="true"]:hover { background: var(--accent);
 .now-ctl { display: flex; align-items: center; justify-content: center; margin-top: var(--s2); }
 .now-ctl .ctl { margin: 0 var(--s1); }
 .now-ctl .ctl-large { margin: 0 var(--s3); }
-.now-queue { display: flex; flex-direction: column; flex: 1 1 auto; min-width: 0; }
+.now-queue { display: flex; flex-direction: column; flex: 1 1 auto; min-width: 0; margin-bottom: var(--s5); padding: var(--s4) var(--s4) 0; border-radius: var(--r-xl); }
 .now-queue-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 0 var(--s3) var(--s5); margin: 0 calc(-1 * var(--s3)); }
 .tabs { display: flex; flex: none; padding: var(--s1) 0 var(--s3); }
 .tabs .chip { margin-right: var(--s2); }

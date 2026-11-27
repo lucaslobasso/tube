@@ -15,8 +15,8 @@ public sealed class MainForm : Form
     public const string WindowTitle = "Tube";
 
     // transit-ui tokens (client/src/ui/transit/src/tokens.css): --bg, --text, --muted, --accent, --on-accent.
-    static readonly Color Bg = Color.FromArgb(0x0e, 0x10, 0x15);
-    const string BgCss = "#0e1015", TextCss = "#ecebe8", MutedCss = "#8b919d", AccentCss = "#ff5a52", OnAccentCss = "#1a0605";
+    static readonly Color Bg = Color.FromArgb(0x14, 0x10, 0x0c);
+    const string BgCss = "#14100c", TextCss = "#f7f3e3", MutedCss = "#9a9081", AccentCss = "#ef6a2a", OnAccentCss = "#1a0a03";
 
     readonly Settings settings;
     readonly ServerClient server;

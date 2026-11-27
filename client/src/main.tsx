@@ -12,6 +12,12 @@ import './ui/transit/src/base.css'
 import './ui/transit/src/nav.css'
 import './ui/styles.css'
 
+declare const __TIZEN__: boolean
+// Acrylic glass blur (transit-ui glass.web.css): web builds only. It uses backdrop-filter, which
+// Chromium 63 lacks and the Tizen guard rejects, so the TV build drops this import; the TV keeps
+// the no-blur glass from base.css.
+if (!__TIZEN__) void import('./ui/transit/src/glass.web.css')
+
 // Errors from the very start; sent once the server is known (TV only, or ?debugLog=1).
 installRemoteLog()
 

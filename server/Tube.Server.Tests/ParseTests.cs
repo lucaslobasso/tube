@@ -139,5 +139,51 @@ public class ParseTests
         Assert.Empty(Parse.Home(doc.RootElement).shelves);
         Assert.Empty(Parse.Collection(doc.RootElement, "VLx").page.Tracks);
         Assert.Equal("", Parse.Artist(doc.RootElement, "UCx").Name);
+        Assert.Null(Parse.ArtistAlbumsLink(doc.RootElement));
+        Assert.Empty(Parse.Grid(doc.RootElement).cards);
+    }
+
+    [Fact]
+    public void Artist_albums_link_is_the_first_discography_more_button()
+    {
+        var link = Parse.ArtistAlbumsLink(Load("artist"));
+        Assert.NotNull(link);
+        Assert.Equal("Albums", link!.Value.Title);
+        Assert.Equal("MPADUCRr1xG_2WIDs18a6cIiCxeA", link.Value.BrowseId);
+        Assert.Equal("ggMIegYIARoCAQI%3D", link.Value.Params); // not the "Singles & EPs" one (...IAhoCAQI)
+    }
+
+    // artist_albums: a real discography (albums) browse response captured anonymously on 2026-11-28,
+    // trimmed to 4 tiles; the 4th tile's type was changed to "EP" by hand to test the filter.
+    [Fact]
+    public void Discography_grid_parses_albums_and_drops_eps_and_singles()
+    {
+        var (cards, cont) = Parse.Grid(Load("artist_albums"));
+        Assert.Null(cont);
+        Assert.Equal(4, cards.Count);
+        Assert.All(cards, c => Assert.Equal("album", c.Kind));
+        Assert.Equal("MPREb_K8qWMWVqXGi", cards[1].Id);
+        Assert.Equal("Random Access Memories", cards[1].Title);
+        Assert.Equal("Album • 2013", cards[1].Subtitle);
+        Assert.Contains("=w544-h544", cards[1].Thumb);
+        var albums = cards.Where(Parse.IsFullAlbum).Select(c => c.Title).ToList();
+        Assert.Equal(["Random Access Memories (Drumless Edition)", "Random Access Memories", "TRON: Legacy"], albums);
+        Assert.False(Parse.IsFullAlbum(cards[1] with { Subtitle = "Single • 2023" }));
+    }
+
+    [Fact]
+    public void Grid_continuations_are_read_in_both_shapes()
+    {
+        const string Tile = "{\"musicTwoRowItemRenderer\":{\"title\":{\"runs\":[{\"text\":\"Homework\"}]},\"subtitle\":{\"runs\":[{\"text\":\"Album\"},{\"text\":\" • \"},{\"text\":\"1997\"}]}," +
+            "\"navigationEndpoint\":{\"browseEndpoint\":{\"browseId\":\"MPREb_homework\",\"browseEndpointContextSupportedConfigs\":{\"browseEndpointContextMusicConfig\":{\"pageType\":\"MUSIC_PAGE_TYPE_ALBUM\"}}}}}}";
+        var old = JsonDocument.Parse("{\"continuationContents\":{\"gridContinuation\":{\"items\":[" + Tile + "],\"continuations\":[{\"nextContinuationData\":{\"continuation\":\"C2\"}}]}}}").RootElement;
+        var (a, c1) = Parse.Grid(old);
+        Assert.Equal("MPREb_homework", a.Single().Id);
+        Assert.Equal("C2", c1);
+        var fresh = JsonDocument.Parse("{\"onResponseReceivedActions\":[{\"appendContinuationItemsAction\":{\"continuationItems\":[" + Tile +
+            ",{\"continuationItemRenderer\":{\"continuationEndpoint\":{\"continuationCommand\":{\"token\":\"C3\"}}}}]}}]}").RootElement;
+        var (b, c2) = Parse.Grid(fresh);
+        Assert.Single(b);
+        Assert.Equal("C3", c2);
     }
 }

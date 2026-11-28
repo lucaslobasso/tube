@@ -23,7 +23,7 @@ public class LogicTests
         var o = Opts(("STATION_PORT", "9003"), ("STATION_RESOLVER_URL", "http://s:2"), ("STATION_COOKIES", "/c.txt"));
         Assert.Equal(9003, o.Port);
         Assert.Equal("http://s:2", o.ResolverUrl);
-        Assert.Equal("/c.txt", o.Cookies);
+        Assert.True(o.LegacyCookies); // only noticed, to say it was replaced
     }
 
     [Fact]
@@ -33,11 +33,22 @@ public class LogicTests
         Assert.Equal(9000, Opts(("TUBE_PORT", "9000"), ("STATION_PORT", "9002"), ("TUNEBOX_PORT", "9001")).Port);
         Assert.Equal(7336, Opts().Port);
         Assert.Null(Opts().ResolverToken);
-        Assert.Null(Opts().Cookies);
-        Assert.Null(Opts().ResolverAccountToken);
-        var a = Opts(("TUBE_COOKIES", " /data/cookies.txt "), ("TUBE_RESOLVER_ACCOUNT_TOKEN", "s3"));
-        Assert.Equal("/data/cookies.txt", a.Cookies);
-        Assert.Equal("s3", a.ResolverAccountToken);
+        Assert.False(Opts().LegacyCookies);
+        Assert.True(Opts(("TUBE_RESOLVER_ACCOUNT_TOKEN", "s3")).LegacyCookies);
+    }
+
+    [Fact]
+    public void Options_read_google_sign_in_and_the_data_folder_under_TUBE_names_only()
+    {
+        var none = Opts();
+        Assert.False(none.LoginAvailable);
+        Assert.Equal(Path.Combine(AppContext.BaseDirectory, "data"), none.DataDir);
+        Assert.False(Opts(("TUBE_GOOGLE_CLIENT_ID", "id")).LoginAvailable); // both halves are needed
+        Assert.False(Opts(("STATION_GOOGLE_CLIENT_ID", "id"), ("STATION_GOOGLE_CLIENT_SECRET", "s")).LoginAvailable);
+        var o = Opts(("TUBE_GOOGLE_CLIENT_ID", " id.apps.googleusercontent.com "), ("TUBE_GOOGLE_CLIENT_SECRET", "s"), ("TUBE_DATA", "/data"));
+        Assert.True(o.LoginAvailable);
+        Assert.Equal("id.apps.googleusercontent.com", o.GoogleClientId);
+        Assert.Equal("/data", o.DataDir);
     }
 
     [Fact]

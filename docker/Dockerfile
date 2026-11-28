@@ -31,7 +31,7 @@ COPY --from=server /out/tube-server /app/tube-server
 COPY --from=web /src/client/dist /app/web
 # The TV app's in-app update bundle (manifest.json, app.js, app.css), served at /tv/ (TUBE_WEB=/app/web).
 COPY --from=web /src/client/dist-tizen/tv /app/web/tv
-RUN chmod +x /app/tube-server
+RUN chmod +x /app/tube-server && mkdir -p /data && chown app /data
 
 ENV TUBE_PORT=7336 \
     TUBE_WEB=/app/web

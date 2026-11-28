@@ -14,12 +14,15 @@ builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.TypeInfoResol
 builder.Services.AddCors();
 builder.Services.AddSingleton(_ => new RemoteLog());
 builder.Services.AddSingleton(opts);
-var account = new Account(opts.Cookies);
-builder.Services.AddSingleton(account);
-builder.Services.AddSingleton(new Music(
+builder.Services.AddSingleton(_ => new Music(
     new HttpClient(new SocketsHttpHandler { AutomaticDecompression = DecompressionMethods.GZip, PooledConnectionLifetime = TimeSpan.FromMinutes(10), UseCookies = false })
-    { Timeout = TimeSpan.FromSeconds(15) }, opts, account));
-if (opts.ResolverUrl is not null) builder.Services.AddSingleton(new RemoteResolver(opts.ResolverUrl, opts.ResolverToken, opts.ResolverAccountToken, account));
+    { Timeout = TimeSpan.FromSeconds(15) }, opts));
+// Google sign-in (device flow) and the YouTube Data API share one client. Factories, so tests can swap them.
+var google = new Lazy<HttpClient>(() => new HttpClient(new SocketsHttpHandler { AutomaticDecompression = DecompressionMethods.All, PooledConnectionLifetime = TimeSpan.FromMinutes(10), UseCookies = false })
+{ Timeout = TimeSpan.FromSeconds(15) });
+builder.Services.AddSingleton(_ => new GoogleAuth(opts.GoogleClientId, opts.GoogleClientSecret, opts.DataDir, google.Value));
+builder.Services.AddSingleton(sp => new YouTubeData(google.Value, sp.GetRequiredService<GoogleAuth>()));
+if (opts.ResolverUrl is not null) builder.Services.AddSingleton(new RemoteResolver(opts.ResolverUrl, opts.ResolverToken));
 builder.Services.AddSingleton(new Images(new HttpClient(new SocketsHttpHandler { PooledConnectionLifetime = TimeSpan.FromMinutes(10) })
 { Timeout = TimeSpan.FromSeconds(15) }));
 
@@ -28,13 +31,11 @@ var app = builder.Build();
 var webFound = Directory.Exists(opts.WebDir);
 Console.WriteLine($"Tube server {Options.Version} on port {opts.Port}");
 Console.WriteLine($"  web client: {(webFound ? opts.WebDir : "not found (API only)")}");
-if (opts.Cookies is not null)
-{
-    Console.WriteLine($"  account: cookies file {opts.Cookies} (re-read when it changes)");
-    if (account.Session is null && account.State == "anonymous") Console.WriteLine("  account: no cookies file yet, anonymous");
-}
-if (opts.Cookies is not null && opts.ResolverUrl is not null && opts.ResolverAccountToken is null)
-    Console.WriteLine("  account: TUBE_RESOLVER_ACCOUNT_TOKEN is unset, so audio from yt-resolver stays anonymous");
+var auth = app.Services.GetRequiredService<GoogleAuth>();
+if (opts.LegacyCookies)
+    Console.WriteLine("  account: the cookies.txt login was replaced by Google sign-in; TUBE_COOKIES / TUBE_RESOLVER_ACCOUNT_TOKEN are ignored");
+if (!auth.LoginAvailable) Console.WriteLine("  account: Google sign-in off (set TUBE_GOOGLE_CLIENT_ID and TUBE_GOOGLE_CLIENT_SECRET)");
+else Console.WriteLine($"  account: Google sign-in on, {auth.State}{(auth.Name is { } n ? " as " + n : "")} (token in {Path.Combine(opts.DataDir, "google.json")})");
 if (opts.ResolverUrl is not null) Console.WriteLine($"  audio: yt-resolver at {opts.ResolverUrl}");
 else Console.WriteLine($"  WARNING: {Resolver.NotConfigured}. Browsing works, playback will not.");
 
@@ -46,7 +47,7 @@ app.UseCors(p => p.AllowAnyOrigin().WithMethods("GET", "HEAD", "POST", "OPTIONS"
 // Every API answer says when the account's sign-in expired, so the client can tell the user once.
 app.Use(async (ctx, next) =>
 {
-    if (account.Configured && ctx.Request.Path.StartsWithSegments("/api") && account.State == "expired")
+    if (ctx.Request.Path.StartsWithSegments("/api") && ctx.RequestServices.GetRequiredService<GoogleAuth>().State == "expired")
         ctx.Response.Headers["X-Tube-Account"] = "expired";
     await next();
 });
@@ -85,20 +86,28 @@ static async Task<IResult> Guard(Func<Task<IResult>> f)
     catch (UpstreamException e) when (e.Message == "not found") { return Results.Json(new ErrorResponse("not found"), TubeJson.Default.ErrorResponse, statusCode: 404); }
     catch (UpstreamException e) { return Upstream(e.Message); }
     catch (AccountException e) { return Results.Json(new ErrorResponse(e.Message), TubeJson.Default.ErrorResponse, statusCode: 401); }
+    catch (QuotaException e) { return Results.Json(new ErrorResponse(e.Message), TubeJson.Default.ErrorResponse, statusCode: 503); }
+    catch (GoogleException e) { return Upstream(e.Message); }
     catch (ResolveException e) { return Upstream(e.Message); }
     catch (HttpRequestException e) { return Upstream("YouTube unreachable: " + e.Message); }
     catch (TaskCanceledException) { return Upstream("YouTube timed out"); }
 }
 
-api.MapGet("/info", async Task<IResult> (HttpContext ctx) =>
+api.MapGet("/info", async Task<IResult> (HttpContext ctx, GoogleAuth g) =>
 {
     var remote = ctx.RequestServices.GetService<RemoteResolver>();
     var extractor = remote is not null && await remote.Extractor(ctx.RequestAborted);
-    var name = await ctx.RequestServices.GetRequiredService<Music>().AccountName();
-    return Results.Json(new InfoResponse("tube", Options.Version, extractor, account.State, name), TubeJson.Default.InfoResponse);
+    return Results.Json(new InfoResponse("tube", Options.Version, extractor, g.State, g.Name, g.LoginAvailable), TubeJson.Default.InfoResponse);
 });
 
-api.MapGet("/home", (Music m) => Guard(async () => Results.Json(await m.Home(), TubeJson.Default.HomeResult)));
+// Home: without Google sign-in configured, the anonymous YouTube Music feed. With it configured,
+// the account's own music when signed in, and nothing otherwise (the client shows a sign-in prompt).
+api.MapGet("/home", (Music m, YouTubeData yt) => Guard(async () =>
+{
+    if (!yt.Auth.LoginAvailable) return Results.Json(await m.Home(), TubeJson.Default.HomeResult);
+    if (!yt.Auth.SignedIn) return Results.Json(new HomeResult([]), TubeJson.Default.HomeResult);
+    return Results.Json(await yt.Home(), TubeJson.Default.HomeResult);
+}));
 
 api.MapGet("/search", (Music m, string? q) => Guard(async () =>
 {
@@ -113,11 +122,24 @@ api.MapGet("/album/{id}", (Music m, string id) => Guard(async () =>
     return Results.Json(await m.Collection(id), TubeJson.Default.Collection);
 }));
 
-api.MapGet("/playlist/{id}", (Music m, string id) => Guard(async () =>
+// Playlists open anonymously (Innertube). Signed in, LM / LL are the liked music, and a playlist the
+// anonymous call cannot see (private, or empty) is loaded through the Data API.
+api.MapGet("/playlist/{id}", (Music m, YouTubeData yt, string id) => Guard(async () =>
 {
     if (!Ids.Browse(id)) return Bad("invalid playlist id");
-    var browseId = id.StartsWith("VL", StringComparison.Ordinal) ? id : "VL" + id;
-    return Results.Json(await m.Collection(browseId), TubeJson.Default.Collection);
+    var bare = YouTubeData.Bare(id);
+    var browseId = "VL" + bare;
+    var signedIn = yt.Auth.SignedIn;
+    if (signedIn && bare is "LM" or "LL") return Results.Json(await yt.LikedCollection(browseId), TubeJson.Default.Collection);
+    Collection? anon = null;
+    try { anon = await m.Collection(browseId); }
+    catch (Exception e) when (signedIn && e is UpstreamException or HttpRequestException or TaskCanceledException) { }
+    if (signedIn && (anon is null || anon.Tracks.Length == 0))
+    {
+        try { return Results.Json(await yt.Playlist(bare), TubeJson.Default.Collection); }
+        catch (UpstreamException) when (anon is not null) { /* keep the anonymous page */ }
+    }
+    return Results.Json(anon!, TubeJson.Default.Collection);
 }));
 
 api.MapGet("/artist/{id}", (Music m, string id) => Guard(async () =>
@@ -166,50 +188,67 @@ api.MapMethods("/stream/{id}", ["GET", "HEAD"], async (HttpContext ctx, string i
     catch (Exception) when (ctx.RequestAborted.IsCancellationRequested) { /* the player moved on */ }
 });
 
-// ---- account (signed in with TUBE_COOKIES; 401 when not) ---------------------------------------
+// ---- account (Google sign-in + YouTube Data API; 401 when not signed in) ------------------------
 
-api.MapGet("/library", (Music m) => Guard(async () => Results.Json(await m.Library(), TubeJson.Default.LibraryResult)));
+api.MapGet("/account", (GoogleAuth g) => Results.Json(g.Info(), TubeJson.Default.AccountInfo));
 
-api.MapGet("/like/{id}", (Music m, string id) => Guard(async () =>
+api.MapPost("/account/login", (HttpContext ctx, GoogleAuth g) => Guard(async () =>
 {
-    if (!Ids.Video(id)) return Bad("invalid id");
-    return Results.Json(new RatingBody(await m.LikeStatus(id)), TubeJson.Default.RatingBody);
+    if (Post.Refused(ctx) is { } refused) return refused;
+    if (!g.LoginAvailable)
+        return Results.Json(new ErrorResponse("Google sign-in is not configured (TUBE_GOOGLE_CLIENT_ID / TUBE_GOOGLE_CLIENT_SECRET)"), TubeJson.Default.ErrorResponse, statusCode: 503);
+    return Results.Json(await g.Login(ctx.RequestAborted), TubeJson.Default.AccountInfo);
 }));
 
-api.MapPost("/like/{id}", (HttpContext ctx, Music m, string id) => Guard(async () =>
+api.MapPost("/account/logout", (HttpContext ctx, GoogleAuth g) => Guard(async () =>
+{
+    if (Post.Refused(ctx) is { } refused) return refused;
+    return Results.Json(await g.Logout(CancellationToken.None), TubeJson.Default.AccountInfo);
+}));
+
+api.MapGet("/library", (YouTubeData yt) => Guard(async () => Results.Json(await yt.Library(), TubeJson.Default.LibraryResult)));
+
+api.MapGet("/like/{id}", (YouTubeData yt, string id) => Guard(async () =>
+{
+    if (!Ids.Video(id)) return Bad("invalid id");
+    return Results.Json(new RatingBody(await yt.Rating(id)), TubeJson.Default.RatingBody);
+}));
+
+api.MapPost("/like/{id}", (HttpContext ctx, YouTubeData yt, string id) => Guard(async () =>
 {
     if (!Ids.Video(id)) return Bad("invalid id");
     if (Post.Refused(ctx) is { } refused) return refused;
     var body = await Post.Read(ctx, TubeJson.Default.RatingBody);
-    if (body?.Rating is null || Music.RateEndpoint(body.Rating) is null) return Bad("rating must be like, dislike or none");
-    await m.Rate(id, body.Rating);
+    if (body?.Rating is null || !YouTubeData.ValidRating(body.Rating)) return Bad("rating must be like, dislike or none");
+    await yt.Rate(id, body.Rating);
     return Results.Json(body, TubeJson.Default.RatingBody);
 }));
 
-api.MapGet("/my-playlists", (Music m, string? id) => Guard(async () =>
+api.MapGet("/my-playlists", (YouTubeData yt, string? id) => Guard(async () =>
 {
     if (id is null || !Ids.Video(id)) return Bad("id (the song to add) is required");
-    return Results.Json(await m.AddablePlaylists(id), TubeJson.Default.PlaylistOptions);
+    return Results.Json(await yt.AddablePlaylists(id), TubeJson.Default.PlaylistOptions);
 }));
 
-api.MapPost("/playlist/{id}/add", (HttpContext ctx, Music m, string id) => Guard(async () =>
+api.MapPost("/playlist/{id}/add", (HttpContext ctx, Music m, YouTubeData yt, string id) => Guard(async () =>
 {
     if (!Ids.Browse(id)) return Bad("invalid playlist id");
     if (Post.Refused(ctx) is { } refused) return refused;
     var body = await Post.Read(ctx, TubeJson.Default.AddBody);
     if (body?.VideoId is null || !Ids.Video(body.VideoId)) return Bad("videoId is required");
-    await m.AddToPlaylist(id, body.VideoId);
+    await yt.AddToPlaylist(id, body.VideoId);
+    m.Forget("VL" + YouTubeData.Bare(id));
     return Results.NoContent();
 }));
 
-api.MapPost("/playlists", (HttpContext ctx, Music m) => Guard(async () =>
+api.MapPost("/playlists", (HttpContext ctx, YouTubeData yt) => Guard(async () =>
 {
     if (Post.Refused(ctx) is { } refused) return refused;
     var body = await Post.Read(ctx, TubeJson.Default.CreateBody);
     var title = body?.Title?.Trim() ?? "";
     if (title.Length is 0 or > 150) return Bad("title must be 1-150 characters");
     if (body!.VideoId is not null && !Ids.Video(body.VideoId)) return Bad("invalid videoId");
-    return Results.Json(new CreatedPlaylist(await m.CreatePlaylist(title, body.VideoId)), TubeJson.Default.CreatedPlaylist);
+    return Results.Json(new CreatedPlaylist(await yt.CreatePlaylist(title, body.VideoId)), TubeJson.Default.CreatedPlaylist);
 }));
 
 app.MapFallback("/api/{**rest}", () => Results.Json(new ErrorResponse("not found"), TubeJson.Default.ErrorResponse, statusCode: 404));
@@ -227,7 +266,7 @@ app.Run();
 
 public partial class Program;
 
-/// <summary>Checks for the POST routes, which change the YouTube account.</summary>
+/// <summary>Checks for the POST routes, which change the account (sign-in, ratings, playlists).</summary>
 static class Post
 {
     /// <summary>

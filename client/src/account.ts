@@ -1,9 +1,12 @@
 // The server's YouTube Music account, as the client sees it: signed in or not (from /api/info and
 // the X-Tube-Account header), the account name, and the ratings (like / dislike) the user set.
-// The cookies stay on the server; the client never sees them.
+// The Google sign-in lives on the server; the client only starts it and shows the code to enter.
 
 import { useEffect, useState } from 'preact/hooks'
-import type { AccountState, Info, Rating } from './api'
+import type { AccountState, AccountStatus, Api, Info, Rating } from './api'
+
+/** Whether the server has Google sign-in configured (from /api/info or /api/account). */
+let loginAvailable = false
 
 export interface AccountInfo {
   state: AccountState
@@ -26,7 +29,32 @@ function set(next: AccountInfo): void {
 
 /** From /api/info. Servers older than the account feature report nothing: anonymous. */
 export function setAccountFromInfo(info: Info): void {
+  loginAvailable = !!info.accountLogin
   set({ state: info.account || 'anonymous', name: info.account === 'signedIn' && info.accountName ? info.accountName : '' })
+}
+
+/** From /api/account (or the login / logout answers). */
+export function setAccountFromStatus(st: AccountStatus): void {
+  loginAvailable = !!st.loginAvailable
+  set({ state: st.state || 'anonymous', name: st.state === 'signedIn' && st.name ? st.name : '' })
+}
+
+/** Asks the server for the account state, so Settings, Home and the Library tab follow a live sign-in. */
+export function refreshAccount(api: Api): Promise<AccountStatus> {
+  return api.accountStatus().then((st) => { setAccountFromStatus(st); return st })
+}
+
+/** Whether the server can sign in with Google. */
+export function isLoginAvailable(): boolean {
+  return loginAvailable
+}
+
+/** "2:05" style countdown to a unix-seconds expiry; '' once it passed. */
+export function formatCountdown(expiresAt: number, nowMs: number): string {
+  const left = Math.ceil(expiresAt - nowMs / 1000)
+  if (left <= 0) return ''
+  const sec = left % 60
+  return Math.floor(left / 60) + ':' + (sec < 10 ? '0' : '') + sec
 }
 
 /** A server answer said the sign-in expired. */
@@ -61,6 +89,7 @@ export function takeExpiredToast(state: AccountState): boolean {
 /** For tests. */
 export function resetAccount(): void {
   current = { state: 'anonymous', name: '' }
+  loginAvailable = false
   expiredToastShown = false
   ratings = {}
 }
@@ -68,7 +97,8 @@ export function resetAccount(): void {
 /** The Settings line for the account. */
 export function accountLabel(a: AccountInfo): string {
   if (a.state === 'signedIn') return a.name ? 'Signed in as ' + a.name : 'Signed in'
-  if (a.state === 'expired') return 'Sign-in expired'
+  if (a.state === 'pending') return 'Waiting for sign-in…'
+  if (a.state === 'expired') return 'Sign-in expired — sign in again'
   return 'Anonymous'
 }
 

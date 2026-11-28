@@ -98,6 +98,13 @@ html:not(.tv) .link:hover { color: var(--text); text-decoration: underline; }
 }
 .shelf-scroll::-webkit-scrollbar { display: none; }
 .shelf-track { display: flex; }
+/* All tiles wrapped into rows; margins (no flex gap on Tizen 5). */
+.shelf-grid { display: flex; flex-wrap: wrap; padding: var(--s3) 0 0; }
+.shelf-grid .tile { margin-bottom: var(--s4); }
+
+/* Google sign-in code (Settings > Account) */
+.signin-url { font-size: 1.6rem; margin: var(--s1) 0; word-break: break-all; }
+.signin-code { font-family: 'Fira Code', monospace; font-size: 3.2rem; letter-spacing: 0.15em; margin: var(--s1) 0 var(--s2); }
 
 .tile { flex: none; width: var(--tile-w); margin-right: var(--s4); }
 /* Videos are 16:9 at the same height as the square tiles. */

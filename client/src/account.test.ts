@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import {
-  account, accountLabel, knownRating, markExpired, nextRating, onAccountChange, rate, resetAccount, setAccountFromInfo, takeExpiredToast,
+  account, accountLabel, formatCountdown, isLoginAvailable, setAccountFromStatus, knownRating, markExpired, nextRating, onAccountChange, rate, resetAccount, setAccountFromInfo, takeExpiredToast,
 } from './account'
 import { isTubeServer } from './api'
 import type { Rating } from './api'
@@ -37,8 +37,26 @@ describe('account state', () => {
   it('labels the account for Settings', () => {
     expect(accountLabel({ state: 'signedIn', name: 'Lucas' })).toBe('Signed in as Lucas')
     expect(accountLabel({ state: 'signedIn', name: '' })).toBe('Signed in')
-    expect(accountLabel({ state: 'expired', name: '' })).toBe('Sign-in expired')
+    expect(accountLabel({ state: 'expired', name: '' })).toBe('Sign-in expired — sign in again')
     expect(accountLabel({ state: 'anonymous', name: '' })).toBe('Anonymous')
+  })
+
+  it('handles pending and the /api/account answer', () => {
+    setAccountFromInfo({ name: 'tube', version: '1', extractor: true, account: 'pending', accountLogin: true })
+    expect(account()).toEqual({ state: 'pending', name: '' })
+    expect(isLoginAvailable()).toBe(true)
+    expect(accountLabel(account())).toBe('Waiting for sign-in…')
+    setAccountFromStatus({ state: 'signedIn', name: 'Lucas', loginAvailable: true })
+    expect(account()).toEqual({ state: 'signedIn', name: 'Lucas' })
+    setAccountFromStatus({ state: 'anonymous', name: '', loginAvailable: false })
+    expect(account()).toEqual({ state: 'anonymous', name: '' })
+    expect(isLoginAvailable()).toBe(false)
+  })
+
+  it('formats the code countdown', () => {
+    expect(formatCountdown(1125, 1000 * 1000)).toBe('2:05')
+    expect(formatCountdown(1009, 1000 * 1000)).toBe('0:09')
+    expect(formatCountdown(1000, 1000 * 1000)).toBe('')
   })
 
   it('accepts the current and former server names', () => {

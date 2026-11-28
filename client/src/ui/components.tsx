@@ -322,15 +322,19 @@ export function Tile(props: { card: Card; first?: boolean }) {
   )
 }
 
-export function ShelfRow(props: { title: string; items: Card[]; first?: boolean }) {
+/** A shelf of tiles: a horizontal carousel, or with `grid` all tiles wrapped into rows (page scrolls vertically). */
+export function ShelfRow(props: { title: string; items: Card[]; first?: boolean; grid?: boolean }) {
+  const tiles = props.items.map((c, i) => <Tile key={c.kind + c.id + i} card={c} first={props.first && i === 0} />)
   return (
     <section class="shelf">
       <h2 class="section-title">{props.title}</h2>
-      <div class="shelf-scroll" data-hscroll="">
-        <div class="shelf-track">
-          {props.items.map((c, i) => <Tile key={c.kind + c.id + i} card={c} first={props.first && i === 0} />)}
-        </div>
-      </div>
+      {props.grid
+        ? <div class="shelf-grid">{tiles}</div>
+        : (
+          <div class="shelf-scroll" data-hscroll="">
+            <div class="shelf-track">{tiles}</div>
+          </div>
+        )}
     </section>
   )
 }

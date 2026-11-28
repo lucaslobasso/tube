@@ -12,17 +12,12 @@ public sealed class RemoteResolver
 {
     readonly HttpClient http;
     readonly string token;
-    readonly string accountToken;
-    readonly Account? account;
     (DateTimeOffset At, bool Value) info;
 
-    /// <param name="accountToken">TUBE_RESOLVER_ACCOUNT_TOKEN: sent as X-Resolver-Account while signed in, so the
-    /// sidecar resolves with its copy of the account's cookies (Premium, age-restricted).</param>
-    public RemoteResolver(string baseUrl, string? token, string? accountToken = null, Account? account = null)
+    /// <summary>Audio is always anonymous: no account header is ever sent to the sidecar.</summary>
+    public RemoteResolver(string baseUrl, string? token)
     {
         this.token = token ?? "";
-        this.accountToken = accountToken ?? "";
-        this.account = account;
         http = new HttpClient(new SocketsHttpHandler
         {
             AutomaticDecompression = DecompressionMethods.None,
@@ -36,12 +31,8 @@ public sealed class RemoteResolver
     {
         var req = new HttpRequestMessage(method, path);
         if (token.Length > 0) req.Headers.TryAddWithoutValidation("X-Resolver-Token", token);
-        if (UseAccount) req.Headers.TryAddWithoutValidation("X-Resolver-Account", accountToken);
         return req;
     }
-
-    /// <summary>Whether requests carry X-Resolver-Account: an account token is configured and the account is signed in.</summary>
-    internal bool UseAccount => accountToken.Length > 0 && account is { SignedIn: true };
 
     internal HttpRequestMessage RequestFor(string path) => Request(HttpMethod.Get, path);
 

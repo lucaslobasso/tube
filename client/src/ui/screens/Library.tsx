@@ -1,14 +1,16 @@
 import { shuffled } from '../../queue'
 import { LIKED_PLAYLIST, ROWS_SHOWN, librarySections, uniqueTracks } from '../../library'
+import { useAccount } from '../../account'
 import { useApp, ScreenFrame } from '../app'
 import { Button, EmptyState, Icon, Loader, ShelfRow, ShelfSkeleton, TrackList, useAsync } from '../components'
 import { usePlayerState } from '../PlayerBar'
 
-/** The signed-in account's library: liked songs, playlists, albums, artists, history. */
+/** The signed-in account's library: liked songs, playlists, artists (the server sends no albums or history). */
 export function LibraryScreen(props: { active: boolean }) {
   const { api, player, nav } = useApp()
   const s = usePlayerState()
-  const state = useAsync(() => api.library(), [api])
+  const acct = useAccount()
+  const state = useAsync(() => api.library(), [api, acct.state === 'signedIn'])
   const current = s.index >= 0 ? s.tracks[s.index] : null
   const currentId = current ? current.id : undefined
 

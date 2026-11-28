@@ -37,7 +37,7 @@ export function LibraryScreen(props: { active: boolean }) {
                       <h2 class="section-title">Liked songs</h2>
                       <div class="actions section-actions">
                         <Button primary first={first} onClick={() => player.play(lib.liked, 0)}><Icon name="play" />Play</Button>
-                        <Button onClick={() => player.play(shuffled(lib.liked), 0)}><Icon name="shuffle" />Shuffle</Button>
+                        <Button class="btn-secondary" onClick={() => player.play(shuffled(lib.liked), 0)}><Icon name="shuffle" />Shuffle</Button>
                         <Button onClick={() => nav.push({ name: 'playlist', id: LIKED_PLAYLIST })}><Icon name="list-view" />All liked songs</Button>
                       </div>
                       <TrackList tracks={shown} showArt showAlbum currentId={currentId} onPlay={(n) => player.play(lib.liked, n)} />

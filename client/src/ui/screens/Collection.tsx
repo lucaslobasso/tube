@@ -35,7 +35,7 @@ export function CollectionScreen(props: { active: boolean; kind: 'album' | 'play
                 {c.tracks.length ? (
                   <div class="actions hero-actions">
                     <Button primary first onClick={() => player.play(c.tracks, 0)}><Icon name="play" />Play</Button>
-                    <Button onClick={() => player.play(shuffled(c.tracks), 0)}><Icon name="shuffle" />Shuffle</Button>
+                    <Button class="btn-secondary" onClick={() => player.play(shuffled(c.tracks), 0)}><Icon name="shuffle" />Shuffle</Button>
                   </div>
                 ) : null}
               </div>

@@ -7,7 +7,7 @@ import { useContext, useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import type { ComponentChildren } from 'preact'
 import { Api, isTubeServer, normalizeServer, onReachableChange, serverReachable, setExpiredHandler } from '../api'
 import { markExpired, onAccountChange, setAccountFromInfo, takeExpiredToast, useAccount } from '../account'
-import { actionFor, isTizen, isWindowsApp, leaveApp, onHostMessage, postToHost, registerRemoteKeys } from '../platform'
+import { actionFor, isTizen, isWindowsApp, leaveApp, onHostMessage, postToHost, registerRemoteKeys, webviewBridge } from '../platform'
 import type { Action } from '../platform'
 import { setLow, setLowReporter, useLow } from '../low'
 import { Player } from '../player'
@@ -28,6 +28,7 @@ import { SheetHost, ToastHost, closeSheet, showToast, useSheetOpen } from './ove
 import { UpdateHost } from './update'
 import { configureRemoteLog } from './transit/src/shell/remote-log'
 import { markReady } from './transit/src/shell/shell'
+import { WindowControls } from './transit/src/WindowControls'
 import { Home } from './screens/Home'
 import { NowPlaying } from './screens/NowPlaying'
 import { Search } from './screens/Search'
@@ -193,7 +194,7 @@ function AppNav(props: { current: string }) {
   const online = useReachable()
   const status: NavStatus = {
     online,
-    text: online === true ? 'Tube server online' : online === false ? 'Tube server offline' : 'Connecting…',
+    text: online === true ? 'Server online' : online === false ? 'Server offline' : 'Connecting…',
   }
   const items = navItems(signedIn, s.playing)
   const onSelect = (id: string, info: { reselect: boolean }) => {
@@ -469,6 +470,8 @@ export function App() {
     setServerState(url || servedFromServer())
   }
 
-  if (!server) return <Connect initial={loadServer() || ''} onDone={setServer} />
-  return <Main key={server} server={server} setServer={setServer} />
+  // Windows app: the frameless window's caption (transit WindowControls).
+  const caption = <WindowControls webview={webviewBridge} />
+  if (!server) return <><Connect initial={loadServer() || ''} onDone={setServer} />{caption}</>
+  return <><Main key={server} server={server} setServer={setServer} />{caption}</>
 }

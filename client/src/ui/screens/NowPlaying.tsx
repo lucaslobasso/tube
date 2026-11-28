@@ -37,8 +37,6 @@ export function NowPlaying(props: { active: boolean }) {
 
   return (
     <ScreenFrame active={props.active} class="now" fixed>
-      {/* The song's art, blown up and blurred behind the screen: colour for the glass queue panel. */}
-      <div class="art-backdrop" aria-hidden="true"><Art src={t.thumb} px={120} class="art-backdrop-img" /></div>
       <div class="now-main">
         <Art src={t.thumb} px={720} class="now-art" />
         <div class="now-info">

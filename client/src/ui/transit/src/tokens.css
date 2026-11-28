@@ -62,9 +62,26 @@
   --nav-surface: var(--surface-1);
   --nav-surface-rgb: var(--surface-1-rgb);
   --nav-edge: rgba(var(--text-rgb), 0.09);
-  /* 0.4.0: the current nav item's icon and label (and its edge bar). The accent unless an app
-     needs a lighter tint of it to keep 4.5:1 on --nav-surface (Terminal). */
+  /* 0.4.0: the current nav item's icon and label (and its edge bar). */
   --nav-current: var(--accent);
+  /* 0.4.0 "nav on colour": the three apps paint the nav as a solid block of a palette colour
+     (--nav-surface) and set everything on it from its light colour. These defaults keep a dark
+     neutral nav (Dial, or an app without an accent file):
+     --nav-text: the brand name, drawer labels of the current item, the clock (>= 4.5:1 on nav);
+     --nav-label: the other drawer labels and the status text (>= 4.5:1);
+     --nav-muted: inactive icons (>= 3:1, non-text);
+     --nav-current: the current item's icon, label and edge bar (>= 4.5:1);
+     --nav-focus: the focus ring inside the nav (>= 3:1); hover / focus fills are rgba of
+     --nav-text-rgb; --nav-badge / --on-nav-badge: count badges on nav items;
+     --nav-online: the "server online" dot (>= 3:1; offline is a hollow ring). */
+  --nav-text: var(--text);
+  --nav-text-rgb: var(--text-rgb);
+  --nav-label: var(--muted);
+  --nav-muted: var(--muted);
+  --nav-focus: var(--focus);
+  --nav-badge: var(--secondary);
+  --on-nav-badge: var(--on-secondary);
+  --nav-online: var(--success);
 
   /* ---- surfaces (0.4.0 "quiet"): opaque --bg / --surface-1..3, a 1px --line, and --shadow-2
      only on layers that float (sheet, dialog, toast, menus). No blur, sheen, inset highlight,

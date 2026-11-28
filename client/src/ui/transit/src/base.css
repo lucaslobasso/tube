@@ -204,7 +204,7 @@ html:not(.tv) .chip.is-current:hover { background: var(--secondary); color: var(
   background: var(--glass-strong);
 }
 /* --progress-fill: the app's progress colour or gradient (Terminal Tea Green, Line Turf into Sea Green). */
-.progress-fill { height: 100%; border-radius: inherit; background: var(--progress-fill); }
+/* --progress-fill: the app's progress colour (Terminal Tea Green, Tube Platinum, Line Sea Green). */
 .progress-lg { height: 0.6rem; }
 .progress-danger .progress-fill { background: var(--danger); }
 .progress-time { color: var(--muted); font-size: var(--fs-xs); font-variant-numeric: tabular-nums; }

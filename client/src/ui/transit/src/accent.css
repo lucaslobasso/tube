@@ -6,10 +6,11 @@
    at hue 337, 34 degrees away, so an error never reads as "selected". The neutrals are tinted
    toward Dark Coffee #2b2118; text is Ivory Mist #f7f3e3, which is also --paper (the current
    track row, count badges: light paper with Dark Coffee text); Platinum #ecf0f1 is the secondary
-   role (selected chips, secondary buttons such as Shuffle, count badges). Molten Lava is --warm
-   (tints only). Dark Coffee #2b2118 is the solid nav surface (0.3.3).
+   role (selected chips, secondary buttons such as Shuffle, count badges) and the progress colour.
+   Molten Lava is the nav (0.4.0: rail, drawer and phone bar are a solid block of it, Ivory Mist
+   on it) and --warm (tints only). Dark Coffee #2b2118 is the neutrals.
    WCAG contrast on --bg #14100c: text 17.03, text-2 11.71, muted 6.02 (5.22 on surface-2),
-   accent 5.46 (4.15 on surface-3, 4.54 on the nav), focus 8.26, secondary 16.50, danger 6.48
+   accent 5.46 (4.15 on surface-3), focus 8.26, secondary 16.50, danger 6.48
    (5.61 on surface-2), success 9.09, warning 11.01; on-accent/accent 5.56, on-secondary/secondary
    13.72, on-danger/danger 6.53, on-paper/paper 14.16. */
 :root {
@@ -52,9 +53,23 @@
   /* 0.4.0: no page wash, no nav gradient (flat --bg, solid nav). */
   --bg-ambient: none;
   --nav-tint: none;
-  /* The nav: Dark Coffee itself. */
-  --nav-surface: #2b2118;
-  --nav-surface-rgb: 43, 33, 24;
+  /* Platinum is the progress colour (bars, the seek line): 16.50 on bg. */
+  --progress-fill: var(--secondary);
+  /* The nav on colour: Molten Lava exactly, Ivory Mist on it (DESIGN.md "Navigation"). On
+     #6f1a07: text 10.34, label and muted icons #c7a796 (65% mix) 5.14, the paper badge 10.34
+     (Dark Coffee on it 14.16), online dot #6cc68a 5.52. No edge. */
+  --nav-surface: #6f1a07;
+  --nav-surface-rgb: 111, 26, 7;
+  --nav-edge: transparent;
+  --nav-text: #f7f3e3;
+  --nav-text-rgb: 247, 243, 227;
+  --nav-label: #c7a796;
+  --nav-muted: #c7a796;
+  --nav-current: #f7f3e3;
+  --nav-focus: #f7f3e3;
+  --nav-badge: #f7f3e3;
+  --on-nav-badge: #2b2118;
+  --nav-online: var(--success);
 
   --palette-1: #6f1a07;
   --palette-2: #f7f3e3;

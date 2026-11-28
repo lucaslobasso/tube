@@ -22,6 +22,7 @@ public sealed class MainForm : Form
     readonly ServerClient server;
     readonly WebView2 web = new() { Dock = DockStyle.Fill, DefaultBackgroundColor = Bg };
     readonly NotifyIcon tray;
+    readonly WindowChrome chrome;
     readonly ToolStripMenuItem playItem;
     readonly ToolStripMenuItem lowItem;
     readonly FileSystemWatcher? watcher;
@@ -34,6 +35,7 @@ public sealed class MainForm : Form
     {
         this.settings = settings;
         this.server = server;
+        chrome = new WindowChrome(this, () => web.CoreWebView2);
         Text = WindowTitle;
         BackColor = Bg;
         MinimumSize = new Size(640, 480);
@@ -139,6 +141,7 @@ public sealed class MainForm : Form
     {
         var env = await CoreWebView2Environment.CreateAsync(null, Path.Combine(Program.DataDir, "WebView2"));
         await web.EnsureCoreWebView2Async(env);
+        chrome.BringOverlayToTop();
         var core = web.CoreWebView2;
         core.Settings.AreDevToolsEnabled = false;
         core.Settings.IsStatusBarEnabled = false;
@@ -147,6 +150,8 @@ public sealed class MainForm : Form
         core.WebMessageReceived += OnMessage;
         core.NewWindowRequested += (_, e) => e.Handled = true;
         core.NavigationCompleted += (_, _) => { SendLow(); ApplyMemoryTarget(); };
+        // A new page reports its own caption rects; the old ones are stale.
+        core.NavigationStarting += (_, _) => chrome.Reset();
         await Connect();
     }
 
@@ -162,6 +167,7 @@ public sealed class MainForm : Form
     {
         string json;
         try { json = e.WebMessageAsJson; } catch { return; }
+        if (chrome.OnWebMessage(json)) return; // window:min|max|close|hello, {type:'chrome'} (close respects closeToTray)
         if (json == "\"retry\"")
         {
             _ = Connect();
@@ -195,6 +201,18 @@ public sealed class MainForm : Form
     {
         quitting = true;
         Close();
+    }
+
+    protected override void OnHandleCreated(EventArgs e)
+    {
+        base.OnHandleCreated(e);
+        chrome.HandleCreated(); // frameless: see WindowChrome.cs
+    }
+
+    protected override void WndProc(ref Message m)
+    {
+        if (chrome.WndProc(ref m, base.WndProc)) return;
+        base.WndProc(ref m);
     }
 
     protected override void OnFormClosing(FormClosingEventArgs e)
@@ -252,6 +270,6 @@ public sealed class MainForm : Form
             + $"body{{margin:0;height:100vh;display:flex;align-items:center;justify-content:center;background:{BgCss};color:{TextCss};font:15px 'Segoe UI',sans-serif}}"
             + $"div{{max-width:640px;padding:24px}}h1{{font-size:22px;margin:0 0 12px}}pre{{white-space:pre-wrap;color:{MutedCss};font:13px Consolas,monospace;max-height:50vh;overflow:auto}}"
             + $"button{{margin-top:12px;padding:8px 20px;border:0;border-radius:18px;background:{AccentCss};color:{OnAccentCss};font:600 14px 'Segoe UI';cursor:pointer}}"
-            + $"</style></head><body><div><h1>{WebUtility.HtmlEncode(title)}</h1>{body}</div></body></html>";
+            + "</style></head><body>" + WindowChrome.PageCaption(WindowTitle, TextCss, MutedCss, "#d8452b") + $"<div><h1>{WebUtility.HtmlEncode(title)}</h1>{body}</div></body></html>";
     }
 }

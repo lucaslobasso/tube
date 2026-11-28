@@ -325,7 +325,7 @@ export function Tile(props: { card: Card; first?: boolean }) {
 export function ShelfRow(props: { title: string; items: Card[]; first?: boolean }) {
   return (
     <section class="shelf">
-      <h2 class="section-title">{props.title}</h2>
+      <h2 class="section-title">{props.first ? <span class="title-paper">{props.title}</span> : props.title}</h2>
       <div class="shelf-scroll" data-hscroll="">
         <div class="shelf-track">
           {props.items.map((c, i) => <Tile key={c.kind + c.id + i} card={c} first={props.first && i === 0} />)}

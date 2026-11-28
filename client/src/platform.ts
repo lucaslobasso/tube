@@ -10,6 +10,10 @@ export const isTizen: boolean = __TIZEN__ || typeof w.tizen !== 'undefined'
 /** The Windows app hosts this page in WebView2, which exposes chrome.webview. */
 export const isWindowsApp: boolean = !isTizen && !!(w.chrome && w.chrome.webview)
 
+/** The WebView2 message bridge in the Windows app (window caption, tray); null elsewhere. */
+export const webviewBridge: { postMessage(m: unknown): void; addEventListener(t: 'message', l: (e: { data: unknown }) => void): void } | null =
+  isWindowsApp ? w.chrome.webview : null
+
 export type Action =
   | 'left' | 'right' | 'up' | 'down' | 'enter' | 'back'
   | 'playpause' | 'play' | 'pause' | 'stop' | 'rew' | 'ff' | 'prev' | 'next'

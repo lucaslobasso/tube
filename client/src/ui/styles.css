@@ -59,8 +59,6 @@ html:not(.tv) .screen { padding-bottom: calc(var(--player-h) + var(--s6)); }
   overflow: hidden;
   text-overflow: ellipsis;
 }
-/* Library: its title on a strip of Ivory Mist paper (transit --paper), the account's own space. */
-.page-title-paper { display: inline-block; padding: 0 var(--s4); border-radius: var(--r-lg); background: var(--paper); color: var(--on-paper); }
 .hint { margin: var(--s2) 0; color: var(--muted); font-size: var(--fs-sm); }
 .section { margin-bottom: var(--s5); }
 .section > .section-title { margin-top: 0; }

@@ -40,8 +40,7 @@ ENV TUBE_PORT=7336 \
     TUBE_WEB=/app/web \
     TUBE_DATA=/data
 # PIN gate (transit-ui 0.5.0): shared users.json; mount a volume at /transit, set TRANSIT_SECRET to turn it on.
-# Add a user: printf '1234
-' | docker exec -i tube /app/tube-server --transit-set-pin <name>
+# Add a user (the PIN is read from stdin): docker exec -i tube /app/tube-server --transit-set-pin <name>
 ENV TRANSIT_USERS=/transit/users.json
 USER app
 EXPOSE 7336

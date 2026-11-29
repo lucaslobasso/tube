@@ -16,7 +16,7 @@ export function LibraryScreen(props: { active: boolean }) {
 
   return (
     <ScreenFrame active={props.active}>
-      <h1 class="page-title page-title-paper">Library</h1>
+      <h1 class="page-title">Library</h1>
       <Loader state={state} skeleton={<ShelfSkeleton rows={3} />}>
         {(lib) => {
           const sections = librarySections(lib)

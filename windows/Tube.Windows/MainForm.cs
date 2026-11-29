@@ -16,7 +16,7 @@ public sealed class MainForm : Form
 
     // transit-ui tokens (client/src/ui/transit/src/tokens.css): --bg, --text, --muted, --accent, --on-accent.
     static readonly Color Bg = Color.FromArgb(0x26, 0x1e, 0x17);
-    const string BgCss = "#261e17", TextCss = "#f7f3e3", MutedCss = "#a39a8c", AccentCss = "#df6449", OnAccentCss = "#1a0a03";
+    const string BgCss = "#261e17", TextCss = "#f7f3e3", MutedCss = "#a39a8c", AccentCss = "#d66a52", OnAccentCss = "#1a0a03";
 
     readonly Settings settings;
     readonly ServerClient server;

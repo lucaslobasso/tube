@@ -34,9 +34,10 @@ public class AccountApiTests : IDisposable
                 : (HttpStatusCode.OK, "{\"access_token\":\"ya29.t\",\"expires_in\":3600}");
         return r.Path switch
         {
-            "/youtube/v3/videos" => (HttpStatusCode.OK, "{\"items\":[{\"id\":\"IluRBvnYMoY\",\"snippet\":{\"title\":\"Give Life Back to Music\",\"channelTitle\":\"Daft Punk - Topic\",\"categoryId\":\"10\"},\"contentDetails\":{\"duration\":\"PT4M35S\"}}]}"),
+            "/youtube/v3/videos" => (HttpStatusCode.OK, "{\"items\":[{\"id\":\"IluRBvnYMoY\",\"snippet\":{\"title\":\"Give Life Back to Music\",\"channelId\":\"UCRr1xG_2WIDs18a6cIiCxeA\",\"channelTitle\":\"Daft Punk - Topic\",\"categoryId\":\"10\"},\"contentDetails\":{\"duration\":\"PT4M35S\"}}]}"),
             "/youtube/v3/playlists" => (HttpStatusCode.OK, "{\"items\":[{\"id\":\"PLroadtrip\",\"snippet\":{\"title\":\"Road trip\"},\"contentDetails\":{\"itemCount\":3}}]}"),
             "/youtube/v3/subscriptions" => (HttpStatusCode.OK, "{\"items\":[{\"snippet\":{\"title\":\"Daft Punk\",\"resourceId\":{\"channelId\":\"UCRr1xG_2WIDs18a6cIiCxeA\"}}}]}"),
+            "/youtube/v3/channels" => (HttpStatusCode.OK, "{\"items\":[{\"id\":\"UCRr1xG_2WIDs18a6cIiCxeA\",\"snippet\":{\"title\":\"Daft Punk\"},\"topicDetails\":{\"topicCategories\":[\"https://en.wikipedia.org/wiki/Electronic_music\"]}}]}"),
             _ => (HttpStatusCode.NotFound, "{}"),
         };
     }

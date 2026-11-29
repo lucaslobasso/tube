@@ -106,9 +106,27 @@ public sealed partial class YouTubeData(HttpClient http, GoogleAuth auth, TimePr
         return "";
     }
 
-    /// <summary>"Daft Punk - Topic" (auto-generated artist channels) is shown as "Daft Punk".</summary>
-    internal static string Artist(string channelTitle) =>
-        channelTitle.EndsWith(" - Topic", StringComparison.Ordinal) ? channelTitle[..^" - Topic".Length] : channelTitle;
+    /// <summary>
+    /// The artist name of a channel: "Daft Punk - Topic" (auto-generated artist channels) is "Daft Punk",
+    /// and "GustavoCeratiVEVO" is "Gustavo Cerati" (VEVO dropped, the joined words split).
+    /// </summary>
+    internal static string Artist(string channelTitle)
+    {
+        if (channelTitle.EndsWith(" - Topic", StringComparison.Ordinal)) return channelTitle[..^" - Topic".Length];
+        if (channelTitle.Length > 4 && channelTitle.EndsWith("VEVO", StringComparison.Ordinal))
+        {
+            var bare = channelTitle[..^4].TrimEnd();
+            if (bare.Contains(' ')) return bare;
+            var sb = new StringBuilder();
+            for (var i = 0; i < bare.Length; i++)
+            {
+                if (i > 0 && char.IsUpper(bare[i]) && char.IsLower(bare[i - 1])) sb.Append(' ');
+                sb.Append(bare[i]);
+            }
+            return sb.ToString();
+        }
+        return channelTitle;
+    }
 
     [GeneratedRegex(@"^P(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?$")]
     private static partial Regex IsoDuration();
@@ -194,9 +212,52 @@ public sealed partial class YouTubeData(HttpClient http, GoogleAuth auth, TimePr
         (await Pages("videos?part=snippet,contentDetails&myRating=like&maxResults=50", MaxLibraryItems,
             v => v.At("snippet", "categoryId").Str() == MusicCategory ? VideoTrack(v) : null)).ToArray(), _ => ListTtl);
 
-    /// <summary>Subscribed channels as artist cards.</summary>
+    /// <summary>
+    /// Artists = the artists of the liked songs, most liked first (thumbnails from channels.list).
+    /// Not subscriptions: those also hold tech, gaming and gear channels, and YouTube's topic tags
+    /// cannot tell a guitar-pedal channel from a band.
+    /// </summary>
     public Task<Card[]> Subscriptions() => subscriptions.Get(Key("subscriptions"), async () =>
-        (await Pages("subscriptions?part=snippet&mine=true&maxResults=50", MaxLibraryItems, SubscriptionCard)).ToArray(), _ => ListTtl);
+    {
+        // The artists behind the liked songs, most liked first. One entry per artist: "Soda Stereo",
+        // "Soda Stereo - Topic" and "SodaStereoVEVO" are the same person (NormName), shown with the
+        // cleanest name and opened through the channel with the most likes.
+        var likedTracks = await Liked();
+        var groups = likedTracks.SelectMany(t => t.Artists).Where(a => a.Id.StartsWith("UC", StringComparison.Ordinal))
+            .GroupBy(a => NormName(a.Name)).Where(g => g.Key.Length > 0)
+            .Select(g => (Ids: g.GroupBy(a => a.Id).OrderByDescending(x => x.Count()).Select(x => x.Key).ToList(),
+                          Name: g.Select(a => a.Name).OrderByDescending(n => n.Contains(' ')).First(), Count: g.Count()))
+            .OrderByDescending(g => g.Count).ToList();
+
+        var ids = groups.Select(g => g.Ids[0]).Distinct().ToList();
+        var thumbs = new Dictionary<string, string>();
+        for (var i = 0; i < ids.Count; i += 50)
+        {
+            var batch = string.Join(",", ids.Skip(i).Take(50));
+            using var doc = await Get("channels?part=snippet&maxResults=50&id=" + Uri.EscapeDataString(batch));
+            foreach (var c in doc.RootElement.At("items").Items())
+                if (ChannelCard(c) is { } card) thumbs[card.Id] = card.Thumb;
+        }
+        return groups.Where(g => thumbs.ContainsKey(g.Ids[0]))
+            .Select(g => new Card("artist", g.Ids[0], g.Name, g.Count == 1 ? "1 liked song" : $"{g.Count} liked songs", thumbs[g.Ids[0]], null))
+            .ToArray();
+    }, _ => ArtistsTtl);
+
+    /// <summary>An artist name for matching: letters and digits only, lower case ("SodaStereoVEVO" = "Soda Stereo").</summary>
+    internal static string NormName(string name) =>
+        new string(Artist(name).Where(char.IsLetterOrDigit).Select(char.ToLowerInvariant).ToArray());
+
+    static readonly TimeSpan ArtistsTtl = TimeSpan.FromMinutes(10);
+
+    /// <summary>An artist card from a channels.list item (snippet).</summary>
+    internal static Card? ChannelCard(JsonElement c)
+    {
+        var id = c.At("id").Str();
+        if (!id.StartsWith("UC", StringComparison.Ordinal) || !Ids.Browse(id)) return null;
+        var s = c.At("snippet");
+        return new Card("artist", id, Artist(s.At("title").Str()), "", ChannelThumb(Thumb(s.At("thumbnails"))), null);
+    }
+
 
     /// <summary>A section that failed upstream is empty; account and quota errors are not swallowed.</summary>
     static async Task<T[]> Section<T>(Task<T[]> t)

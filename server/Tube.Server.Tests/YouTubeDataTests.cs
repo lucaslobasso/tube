@@ -31,6 +31,24 @@ public class YouTubeDataTests : IDisposable
         "{\"kind\":\"youtube#subscription\",\"id\":\"sub-" + channelId + "\",\"snippet\":{\"title\":\"" + title + "\",\"resourceId\":{\"kind\":\"youtube#channel\",\"channelId\":\"" + channelId + "\"}," +
         "\"thumbnails\":{\"default\":{\"url\":\"https://yt3.ggpht.com/abc=s88-c-k-c0xffffffff-no-rj-mo\"},\"high\":{\"url\":\"https://yt3.ggpht.com/abc=s800-c-k-c0xffffffff-no-rj-mo\"}}}}";
 
+    /// <summary>A channels.list item; music channels carry a Wikipedia music topic.</summary>
+    static string Channel(string id, string title, params string[] topics) =>
+        "{\"kind\":\"youtube#channel\",\"id\":\"" + id + "\",\"snippet\":{\"title\":\"" + title + "\"," +
+        "\"thumbnails\":{\"high\":{\"url\":\"https://yt3.ggpht.com/" + id + "=s800-c-k-c0x00ffffff-no-rj\"}}}," +
+        "\"topicDetails\":{\"topicCategories\":[" + string.Join(",", topics.Select(t => "\"https://en.wikipedia.org/wiki/" + t + "\"")) + "]}}";
+
+    static readonly Dictionary<string, string> Channels = new()
+    {
+        ["UCRr1xG_2WIDs18a6cIiCxeA"] = Channel("UCRr1xG_2WIDs18a6cIiCxeA", "Daft Punk", "Electronic_music", "Music"),
+        ["UCtech0000000000000000"] = Channel("UCtech0000000000000000", "Tech Reviews", "Technology", "Lifestyle_(sociology)"),
+        ["UCjazz0000000000000000"] = Channel("UCjazz0000000000000000", "Jazz Trio", "Jazz"),
+        ["UCtopic000000000000000"] = Channel("UCtopic000000000000000", "Daft Punk - Topic", "Electronic_music"),
+        ["UCvevo000000000000000"] = Channel("UCvevo000000000000000", "DaftPunkVEVO", "Pop_music"),
+    };
+
+    static (HttpStatusCode, string) ChannelsAnswer(FakeHttp.Req r) =>
+        (HttpStatusCode.OK, List("channel", null, r.Query("id").Split(',').Where(Channels.ContainsKey).Select(id => Channels[id]).ToArray()));
+
     static string PlItem(string videoId, string title, string? owner) =>
         "{\"kind\":\"youtube#playlistItem\",\"id\":\"pli-" + videoId + "\",\"snippet\":{\"title\":\"" + title + "\",\"thumbnails\":" + (owner is null ? "{}" : Thumbs(videoId)) +
         (owner is null ? "" : ",\"videoOwnerChannelTitle\":\"" + owner + "\",\"videoOwnerChannelId\":\"UCowner00000000000000\"") +
@@ -57,7 +75,9 @@ public class YouTubeDataTests : IDisposable
                 Video("cat00000001", "A cooking video", "Some Cook", "PT10M", category: "26"),
                 Video("khnokW3Mw24", "Instant Crush", "DaftPunkVEVO", "PT5M38S", channelId: "UCvevo000000000000000")));
         if (path.EndsWith("/subscriptions"))
-            return (HttpStatusCode.OK, List("subscription", null, Subscription("UCRr1xG_2WIDs18a6cIiCxeA", "Daft Punk"), Subscription("bad", "Not a channel")));
+            return (HttpStatusCode.OK, List("subscription", null, Subscription("UCRr1xG_2WIDs18a6cIiCxeA", "Daft Punk"),
+                Subscription("UCtech0000000000000000", "Tech Reviews"), Subscription("UCjazz0000000000000000", "Jazz Trio"), Subscription("bad", "Not a channel")));
+        if (path.EndsWith("/channels")) return ChannelsAnswer(r);
         return (HttpStatusCode.NotFound, "{\"error\":{\"code\":404,\"message\":\"x\",\"errors\":[{\"reason\":\"notFound\"}]}}");
     }
 
@@ -68,6 +88,19 @@ public class YouTubeDataTests : IDisposable
         var auth = new GoogleAuth("id", "secret", dir.Path, client, clock, new StringWriter());
         return (new YouTubeData(client, auth, clock), auth);
     }
+
+    [Theory]
+    [InlineData("Daft Punk - Topic", "Daft Punk")]
+    [InlineData("GustavoCeratiVEVO", "Gustavo Cerati")]
+    [InlineData("BabasonicosVEVO", "Babasonicos")]
+    [InlineData("Noel Gallagher VEVO", "Noel Gallagher")]
+    [InlineData("VEVO", "VEVO")]
+    [InlineData("bill wurtz", "bill wurtz")]
+    public void Artist_names_drop_topic_and_vevo(string channel, string name) => Assert.Equal(name, YouTubeData.Artist(channel));
+
+    [Fact]
+    public void Same_artist_matches_across_channel_names() =>
+        Assert.Equal(YouTubeData.NormName("Soda Stereo - Topic"), YouTubeData.NormName("SodaStereoVEVO"));
 
     [Fact]
     public async Task Library_maps_playlists_liked_music_and_subscriptions()
@@ -94,11 +127,14 @@ public class YouTubeDataTests : IDisposable
         Assert.Equal(4 * 60 + 35, give.Duration);
         Assert.Null(give.Album);
         Assert.Equal("https://i.ytimg.com/vi/IluRBvnYMoY/hqdefault.jpg", give.Thumb);
-        Assert.Equal("DaftPunkVEVO", lib.Liked[1].Artists.Single().Name);
+        Assert.Equal("Daft Punk", lib.Liked[1].Artists.Single().Name); // "DaftPunkVEVO"
 
+        // Artists come from the liked songs: "Daft Punk - Topic" and "DaftPunkVEVO" are one artist;
+        // subscriptions (the tech channel, the jazz trio nobody liked a song of) are not used.
         var artist = Assert.Single(lib.Artists);
-        Assert.Equal(("artist", "UCRr1xG_2WIDs18a6cIiCxeA", "Daft Punk"), (artist.Kind, artist.Id, artist.Title));
-        Assert.Equal("https://yt3.ggpht.com/abc=s544-c-k-c0x00ffffff-no-rj", artist.Thumb);
+        Assert.Equal(("artist", "UCtopic000000000000000", "Daft Punk", "2 liked songs"), (artist.Kind, artist.Id, artist.Title, artist.Subtitle));
+        Assert.Equal("https://yt3.ggpht.com/UCtopic000000000000000=s544-c-k-c0x00ffffff-no-rj", artist.Thumb);
+        Assert.Equal("snippet", http.To("/youtube/v3/channels").Single().Query("part"));
         Assert.Empty(lib.Albums);
         Assert.Empty(lib.History);
 

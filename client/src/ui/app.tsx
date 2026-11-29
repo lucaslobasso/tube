@@ -216,7 +216,7 @@ function AppNav(props: { current: string }) {
     nav.tab({ name: id } as Route)
   }
   return (
-    <ShellNav brand={{ name: 'Tube', markSvg }} items={items} footerItems={FOOT} barOrder={barOrder(items)} status={status}
+    <ShellNav brand={{ name: 'Tube', glyph: 'brand-tube' }} items={items} footerItems={FOOT} barOrder={barOrder(items)} status={status}
       current={props.current} onSelect={onSelect} variant="glass" />
   )
 }
@@ -233,10 +233,6 @@ function Main(props: { server: string; setServer(url: string | null): void }) {
   const ownPops = useRef(0)
   const low = useLow()
   const sheetOpen = useSheetOpen()
-  // Low consumption also drops the glass blur (transit-ui glass.web.css reads html.glass-off).
-  useEffect(() => {
-    document.documentElement.classList.toggle('glass-off', low)
-  }, [low])
 
   useEffect(() => () => { player.pause() }, [player])
 

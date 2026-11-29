@@ -232,7 +232,7 @@ export function PlayerBar() {
   const t = s.index >= 0 ? s.tracks[s.index] : null
   const empty = !t
   return (
-    <footer class={'bar glass-bar glass-glow' + (empty ? ' bar-empty' : '')} aria-label="Player">
+    <footer class={'bar glass-bar' + (empty ? ' bar-empty' : '')} aria-label="Player">
       {empty ? <div class="bar-progress" /> : <BarProgress />}
       <div class="bar-row">
         {t ? (

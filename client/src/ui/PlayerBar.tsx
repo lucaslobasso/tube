@@ -145,22 +145,23 @@ function volumeIcon(v: number): IconName {
 function Volume(props: { active: boolean }) {
   const { player } = useApp()
   const a = player.audio
-  const [v, setV] = useState(a.volume)
-  const before = useRef(a.volume || 1)
+  const [v, setV] = useState(player.volume)
+  const before = useRef(player.volume || 0.5)
   useEffect(() => {
-    const on = () => setV(a.volume)
+    const on = () => setV(player.volume)
     a.addEventListener('volumechange', on)
     return () => a.removeEventListener('volumechange', on)
-  }, [a])
+  }, [a, player])
   const set = (n: number) => {
-    a.volume = Math.max(0, Math.min(1, Math.round(n * 100) / 100))
-    if (a.volume > 0) before.current = a.volume
+    player.setVolume(n)
+    if (player.volume > 0) before.current = player.volume
+    setV(player.volume)
   }
-  useSliderKeys('volume', props.active, (dir) => set(a.volume + dir * 0.05))
+  useSliderKeys('volume', props.active, (dir) => set(player.volume + dir * 0.05))
   const pct = Math.round(v * 100)
   return (
     <div class="volume">
-      <Ctl icon={volumeIcon(v)} title={v > 0 ? 'Mute' : 'Unmute'} small onClick={() => set(a.volume > 0 ? 0 : before.current)} />
+      <Ctl icon={volumeIcon(v)} title={v > 0 ? 'Mute' : 'Unmute'} small onClick={() => set(player.volume > 0 ? 0 : before.current)} />
       <div
         class="slider-custom volume-slider"
         data-f=""

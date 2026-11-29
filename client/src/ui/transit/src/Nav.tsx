@@ -4,7 +4,7 @@
 // floating solid bar below 900px. Render it once, outside the screen stack, inside `.app-shell`.
 //
 //   <div class="app-shell">
-//     <Nav brand={{ name: 'Tube', markSvg }} items={ITEMS} footerItems={FOOT}
+//     <Nav brand={{ name: 'Tube', glyph: 'brand-tube' }} items={ITEMS} footerItems={FOOT}
 //          status={...} barOrder={centerOrder(ids, 'search')}
 //          current={tabOf(stack[0].route)} onSelect={onTab} />
 //     <div class="app-stage">...screens...</div>
@@ -71,7 +71,15 @@ export interface NavStatus {
 export interface NavProps {
   brand: {
     name: string
-    /** The app's brand mark as SVG markup (appicons/<app>/mark.svg: the icon tile, own colours). Trusted, build-time. */
+    /**
+     * The app's glyph from the icon set (0.4.0: 'brand-terminal' | 'brand-tube' | 'brand-line'), drawn
+     * alone in --nav-text like the nav icons, at --icon-md on the icon axis. Preferred.
+     */
+    glyph?: IconName
+    /**
+     * Legacy: the app icon tile as SVG markup (appicons/<app>/mark.svg, own colours). Used only
+     * without `glyph`. Trusted, build-time.
+     */
     markSvg?: string
   }
   items: NavItem[]
@@ -241,6 +249,7 @@ export function Nav(props: NavProps) {
     if (root.current) root.current.classList.remove('is-peek')
   }
 
+  const glyph = props.brand.glyph
   const mark = props.brand.markSvg
   const variant = props.variant === 'default' ? ' nav-solid' : props.variant === 'cinematic' ? ' nav-glass nav-cinematic' : ' nav-glass'
   const dot = status ? (status.online === true ? ' is-online' : status.online === false ? ' is-offline' : '') : ' is-none'
@@ -258,8 +267,10 @@ export function Nav(props: NavProps) {
       <span class="nav-panel" aria-hidden="true" />
       <span class="nav-pill" ref={pill} aria-hidden="true"><span class="nav-pill-tile" /><span class="nav-pill-row" /></span>
       <div class="nav-brand">
-        {mark ? (
-          <span class="nav-mark" aria-hidden="true" dangerouslySetInnerHTML={{ __html: mark }} />
+        {glyph ? (
+          <span class="nav-mark nav-mark-glyph" aria-hidden="true"><Icon name={glyph} /></span>
+        ) : mark ? (
+          <span class="nav-mark nav-mark-tile" aria-hidden="true" dangerouslySetInnerHTML={{ __html: mark }} />
         ) : (
           <span class="nav-mark nav-mark-letter" aria-hidden="true">{props.brand.name.charAt(0)}</span>
         )}

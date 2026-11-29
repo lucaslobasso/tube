@@ -22,12 +22,15 @@
    .app-shell (e.g. .app-shell.has-player { --player-h: 7.2rem }); .app-main / .app-stage and
    .toast then clear the bar too. It is read with a var() fallback, never defined here.
 
-   Alignment (rail): every row is a 5.2rem tile 1rem from the edge, so the icon column is
-   centred on the rail (3.6rem). Icon boxes are absolutely placed in the tile (a 2.4rem glyph box
-   at 1.4rem), so nothing moves when the
-   drawer opens. Labels (.nav-label) are one column 5.4rem into the tile (6.4rem from the edge),
-   flex-centred on the tile's centre line. The brand mark and the clock sit on the same centre
-   line, the brand name and the status text in the same label column.
+   Alignment (rail, sizes from tokens.css): every row, the brand included, is a --nav-tile
+   (5.2rem) square 1rem from the edge, --nav-gap (0.8rem) apart, so the icon column is centred on
+   the rail (3.6rem). Icon boxes are --icon-md (2.4rem), absolutely placed in the centre of the
+   tile (--nv-pad, 1.4rem), so nothing moves when the drawer opens. The brand is the app's glyph
+   alone (Nav brand.glyph, icons.ts brand-<app>) in --nav-text, in the same box on the same axis.
+   Labels (.nav-label) are one column 5.4rem into the tile (6.4rem from the edge), flex-centred on
+   the tile's centre line. The clock sits on the same centre line, the brand name and the status
+   text in the same label column. The brand row's centre (1.2rem + 2.6rem = 3.8rem) is the line
+   the apps' page titles centre on (--page-top).
 
    Chromium 63: no flex gap (margins), no inset, env() only inside @supports, animate only
    transform/opacity. Hover is gated behind html:not(.tv). No blur on the nav (solid since 0.3.3). */
@@ -71,7 +74,9 @@ html.sheet-open .app-stage { z-index: var(--z-sheet); }
   --nv-cur-icon: var(--nav-current);
   --nv-ring: 0 0 0 0.2rem var(--nav-surface), 0 0 0 0.45rem var(--nav-focus);
   /* Geometry: the tile, its distance from the edge, the label column inside the tile. */
-  --nv-tile: 5.2rem;
+  --nv-tile: var(--nav-tile);
+  --nv-icon: var(--icon-md);
+  --nv-pad: calc((var(--nv-tile) - var(--nv-icon)) / 2);
   --nv-x: 1rem;
   --nv-label-x: 5.4rem;
   --nv-row-w: calc(var(--drawer-w) - var(--nv-x) - 1.4rem);
@@ -85,7 +90,7 @@ html.sheet-open .app-stage { z-index: var(--z-sheet); }
   align-items: flex-start;
   width: var(--rail-w);
   margin: 0;
-  padding: 2rem 0 1.6rem;
+  padding: 1.2rem 0 1.6rem;
   -webkit-user-select: none;
   user-select: none;
   /* Back under the player bar only once the drawer has slid shut. */
@@ -132,39 +137,45 @@ html.sheet-open .app-stage { z-index: var(--z-sheet); }
   transition: opacity var(--dur-3) var(--ease-out);
 }
 
-/* Brand: the mark on the icon column, the name in the label column (drawer only). */
+/* Brand: a row like the items (a tile, the glyph in the icon box, the name in the label column,
+   drawer only), set off from them by --s4. Glyph only since 0.4.0: no tile behind it. */
 .nav-brand {
   position: relative;
   z-index: 3;
   flex: none;
-  display: flex;
-  align-items: center;
-  height: 3.6rem;
-  margin: 0 0 2.2rem 1.8rem;
+  width: var(--nv-tile);
+  height: var(--nv-tile);
+  margin: 0 0 var(--s4) var(--nv-x);
   white-space: nowrap;
 }
 .nav-mark {
+  position: absolute;
+  top: var(--nv-pad);
+  left: var(--nv-pad);
   display: block;
-  flex: none;
-  width: 3.6rem;
-  height: 3.6rem;
+  width: var(--nv-icon);
+  height: var(--nv-icon);
   color: var(--nav-text);
 }
 .nav-mark svg { display: block; width: 100%; height: 100%; overflow: visible; }
-/* No mark given: the first letter on a paper tile (the nav's badge colours). */
+/* No glyph given: the first letter, in the same box and colour. */
 .nav-mark-letter {
   display: flex;
   align-items: center;
   justify-content: center;
-  border-radius: var(--r-lg);
-  background: var(--nav-badge);
-  color: var(--on-nav-badge);
-  font-size: var(--fs-lg);
+  font-size: var(--fs-xl);
   font-weight: 600;
+  line-height: 1;
 }
+/* Legacy markSvg (the app-icon tile): still drawn for callers that pass only it, at 3.6rem. */
+.nav-mark-tile { top: 0.8rem; left: 0.8rem; width: 3.6rem; height: 3.6rem; }
 .nav-brand-name {
-  display: block;
-  margin-left: 1rem;
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: var(--nv-label-x);
+  display: flex;
+  align-items: center;
   color: var(--nav-text);
   font-size: var(--fs-lg);
   font-weight: 600;
@@ -183,7 +194,7 @@ html.sheet-open .app-stage { z-index: var(--z-sheet); }
   display: block;
   width: var(--nv-tile);
   height: var(--nv-tile);
-  margin: 0 0 0.6rem var(--nv-x);
+  margin: 0 0 var(--nav-gap) var(--nv-x);
   padding: 0;
   border: 0;
   border-radius: 1.6rem;
@@ -198,11 +209,11 @@ html.sheet-open .app-stage { z-index: var(--z-sheet); }
 .nav-icon {
   position: absolute;
   z-index: 0;
-  top: 1.4rem;
-  left: 1.4rem;
+  top: var(--nv-pad);
+  left: var(--nv-pad);
   display: block;
-  width: 2.4rem;
-  height: 2.4rem;
+  width: var(--nv-icon);
+  height: var(--nv-icon);
 }
 .nav-icon > .icon { display: block; width: 100%; height: 100%; }
 /* The label column: flex-centred on the tile's centre line, one left edge for every row. */
@@ -235,7 +246,9 @@ html.sheet-open .app-stage { z-index: var(--z-sheet); }
 /* Fira Code's cap height sits 0.062em above the centre of its line box (ascent 0.935, descent
    0.265, caps 0.689): one-line labels drop by that much so caps centre on the icon's line.
    Measured: tmp align.cjs, < 0.3px drift. */
-.nav-label-main, .nav-brand-name, .nav-clock { position: relative; top: 0.062em; }
+.nav-label-main, .nav-clock { position: relative; top: 0.062em; }
+/* Flex-centred in the tile: a smaller nudge than the labels to centre the caps (measured). */
+.nav-brand-name { padding-top: 0.044em; }
 
 /* Current: the edge bar beside it (.nav-pill:before), icon and label in --nav-current, 600. */
 .nav-item.is-current { color: var(--nv-cur-icon); }
@@ -275,10 +288,10 @@ html.keys-mode:not(.keys):not(.tv) .nav { --nv-ring: 0 0 0 0 transparent; }
 .nav-pill:before {
   content: "";
   position: absolute;
-  top: 1.4rem;
+  top: var(--nv-pad);
   left: calc(-1 * var(--nv-x));
-  width: 0.35rem;
-  height: 2.4rem;
+  width: 0.4rem;
+  height: var(--nv-icon);
   border-radius: 0 var(--r-pill) var(--r-pill) 0;
   background: var(--nv-cur-icon);
 }
@@ -289,14 +302,14 @@ html.keys-mode:not(.keys):not(.tv) .nav { --nv-ring: 0 0 0 0 transparent; }
 /* Per-layout items (Nav item `only`). */
 .nav-only-bar { display: none; }
 
-/* Count badge on the icon. */
+/* Count badge on the icon's top-right corner: a 1.6rem pill. */
 .nav-badge {
   position: absolute;
-  top: -0.55rem;
-  left: 1.45rem;
-  min-width: 1.7rem;
-  height: 1.7rem;
-  padding: 0 0.45rem;
+  top: -0.6rem;
+  left: 1.4rem;
+  min-width: 1.6rem;
+  height: 1.6rem;
+  padding: 0 0.4rem;
   border-radius: var(--r-pill);
   background: var(--nav-badge);
   box-shadow: 0 0 0 0.2rem var(--nav-surface);
@@ -304,12 +317,12 @@ html.keys-mode:not(.keys):not(.tv) .nav { --nv-ring: 0 0 0 0 transparent; }
   font-size: 0.9rem;
   font-weight: 600;
   font-style: normal;
-  line-height: 1.7rem;
+  line-height: 1.6rem;
   text-align: center;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
-.nav-badge-dot { top: -0.15rem; left: 1.8rem; min-width: 0; width: 0.9rem; height: 0.9rem; padding: 0; }
+.nav-badge-dot { top: -0.2rem; left: 1.8rem; min-width: 0; width: 0.8rem; height: 0.8rem; padding: 0; }
 
 /* Clock + server status (0.3.3): one row on one centre line. The dot and the clock sit side by
    side in the icon column (the tile), the text in the label column; the clock and the text take
@@ -320,7 +333,7 @@ html.keys-mode:not(.keys):not(.tv) .nav { --nv-ring: 0 0 0 0 transparent; }
   flex: none;
   width: var(--nv-tile);
   height: 3.6rem;
-  margin: 0.2rem 0 0 var(--nv-x);
+  margin: 0 0 0 var(--nv-x);
   color: var(--nav-text);
 }
 .nav-status-col {
@@ -335,7 +348,7 @@ html.keys-mode:not(.keys):not(.tv) .nav { --nv-ring: 0 0 0 0 transparent; }
   height: 100%;
 }
 .nav-clock { display: block; font-size: 1.15rem; font-weight: 600; line-height: 1.2; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.nav-dot { display: block; flex: none; width: 0.7rem; height: 0.7rem; margin-right: 0.35rem; border-radius: 50%; background: var(--nav-muted); }
+.nav-dot { display: block; flex: none; width: 0.8rem; height: 0.8rem; margin-right: 0.4rem; border-radius: 50%; background: var(--nav-muted); }
 .nav-dot.is-online { background: var(--nav-online); }
 /* Offline: a hollow ring in the nav's light colour (a shape, not a red that vanishes on the rail). */
 .nav-dot.is-offline { background: transparent; box-shadow: inset 0 0 0 0.14rem var(--nav-text); }
@@ -361,18 +374,18 @@ html.tv .nav-label { font-size: var(--fs-lg); }
 @media (max-width: 899.98px) {
   html:not(.tv) .app-shell {
     --nav-offset-left: 0px;
-    --nav-offset-bottom: calc(var(--tabbar-h) + 1.4rem);
+    --nav-offset-bottom: calc(var(--tabbar-h) + 1.6rem);
   }
   html:not(.tv) .nav {
     top: auto;
     right: 0.8rem;
-    bottom: 0.6rem;
+    bottom: 0.8rem;
     left: 0.8rem;
     width: auto;
     height: var(--tabbar-h);
     flex-direction: row;
     align-items: center;
-    padding: 0 0.6rem;
+    padding: 0 0.2rem;
     border-radius: 2.4rem;
   }
   html:not(.tv) .nav-panel {
@@ -384,8 +397,9 @@ html.tv .nav-label { font-size: var(--fs-lg); }
   }
   html:not(.tv) .nav-panel:before, html:not(.tv) .nav-scrim, html:not(.tv) .nav-brand,
   html:not(.tv) .nav-fill { display: none; }
-  /* Each slot: icon over label, the pair centred; every icon box the same 2.2rem, every label
-     one 1.2rem line, so labels share a baseline. */
+  /* Each slot: icon over label, the pair centred; every icon box the same --icon-md as on the
+     rail, every label one 1.2rem line, so labels share a baseline. A --tab-h slot leaves a 0.4rem
+     inset all round (0.2rem bar padding + 0.2rem slot margin); its radius is concentric (2.4 - 0.4). */
   html:not(.tv) .nav-item, html:not(.tv) .nav.is-peek .nav-item {
     order: var(--nv-bar-order, 0);
     flex: 1 1 0;
@@ -395,9 +409,9 @@ html.tv .nav-label { font-size: var(--fs-lg); }
     align-items: center;
     justify-content: center;
     width: auto;
-    height: 5.4rem;
+    height: var(--tab-h);
     margin: 0 0.2rem;
-    border-radius: 1.9rem;
+    border-radius: 2rem;
   }
   /* Per-layout items, after the slot rule so they win. */
   html:not(.tv) .nav .nav-only-rail { display: none; }
@@ -406,8 +420,8 @@ html.tv .nav-label { font-size: var(--fs-lg); }
     top: auto;
     left: auto;
     flex: none;
-    width: 2.2rem;
-    height: 2.2rem;
+    width: var(--icon-md);
+    height: var(--icon-md);
     margin: 0 0 0.4rem;
   }
   html:not(.tv) .nav-label, html:not(.tv) .nav.is-peek .nav-label {
@@ -426,12 +440,12 @@ html.tv .nav-label { font-size: var(--fs-lg); }
   html:not(.tv) .nav-item.is-current .nav-label { color: var(--nv-cur-icon); }
   html:not(.tv) .nav-pill { left: 0; }
   /* The current tab: a short --nav-current bar on the bar's top edge, centred over the slot (the same
-     gliding pill, sized to the slot by Nav.tsx; the slot sits 0.6rem below the bar's edge). */
+     gliding pill, sized to the slot by Nav.tsx; the slot sits 0.4rem below the bar's edge). */
   html:not(.tv) .nav-pill:before {
-    top: -0.6rem;
+    top: calc((var(--tab-h) - var(--tabbar-h)) / 2);
     left: 50%;
     width: 2.4rem;
-    height: 0.3rem;
+    height: 0.4rem;
     margin-left: -1.2rem;
     border-radius: 0 0 var(--r-pill) var(--r-pill);
   }
@@ -442,8 +456,8 @@ html.tv .nav-label { font-size: var(--fs-lg); }
    (bottom: var(--nav-offset-bottom)) clear it too. */
 @supports (padding: env(safe-area-inset-bottom)) {
   @media (max-width: 899.98px) {
-    html:not(.tv) .nav { bottom: calc(0.6rem + env(safe-area-inset-bottom)); }
-    html:not(.tv) .app-shell { --nav-offset-bottom: calc(var(--tabbar-h) + 1.4rem + env(safe-area-inset-bottom)); }
+    html:not(.tv) .nav { bottom: calc(0.8rem + env(safe-area-inset-bottom)); }
+    html:not(.tv) .app-shell { --nav-offset-bottom: calc(var(--tabbar-h) + 1.6rem + env(safe-area-inset-bottom)); }
   }
   /* Landscape phones with a notch on the left: keep the rail's items clear of it. */
   .nav { padding-left: env(safe-area-inset-left); }

@@ -216,7 +216,7 @@ function AppNav(props: { current: string }) {
     nav.tab({ name: id } as Route)
   }
   return (
-    <ShellNav brand={{ name: 'Tube', markSvg }} items={items} footerItems={FOOT} barOrder={barOrder(items)} status={status}
+    <ShellNav brand={{ name: 'Tube', glyph: 'brand-tube' }} items={items} footerItems={FOOT} barOrder={barOrder(items)} status={status}
       current={props.current} onSelect={onSelect} variant="glass" />
   )
 }

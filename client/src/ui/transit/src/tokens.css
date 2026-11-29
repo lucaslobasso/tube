@@ -103,7 +103,11 @@
   --bg-ambient: none;
   --nav-tint: none;
 
-  /* ---- spacing. --pad is the page gutter. */
+  /* ---- spacing and sizing scale (0.4.0, DESIGN.md "Sizes"). One grid for the three apps: the
+     unit is 0.4rem (4px at a 10px rem; the root rem is ~11.2px on phones, 12px at 1440px and
+     16px on the TV), half-steps of 0.2rem (--s0) only for nudges, hairlines and rings. Every
+     size and space below is a multiple of the unit. --pad is the page gutter. */
+  --s0: 0.2rem;
   --s1: 0.4rem;
   --s2: 0.8rem;
   --s3: 1.2rem;
@@ -112,6 +116,23 @@
   --s6: 3.2rem;
   --s7: 4.8rem;
   --pad: 4rem;
+  /* Icons: --icon-md is every nav icon and the brand glyph (rail, drawer, phone bar). */
+  --icon-sm: 1.6rem;
+  --icon-md: 2.4rem;
+  /* Hit target floor: 4rem is >= 44px at the phone rem (11.2px); the TV's 16px rem makes it 64px. */
+  --hit-min: 4rem;
+  /* Control heights: buttons and icon buttons (--ctl-h), small buttons, chips and title pills
+     (--ctl-h-sm), text fields (--ctl-h-lg). Below 900px (touch, not the TV) --ctl-h and
+     --ctl-h-sm rise to --hit-min. */
+  --ctl-h: 3.6rem;
+  --ctl-h-sm: 2.8rem;
+  --ctl-h-lg: 4rem;
+  /* The paper title pill (.title-paper): not a control, so it keeps this height on phones. */
+  --pill-h: 2.8rem;
+  /* Page header: the title row is --title-lh tall and its centre sits on the rail brand's centre
+     line (nav padding 1.2rem + half the 5.2rem tile = 3.8rem), so its top is --page-top. */
+  --title-lh: 2.4rem;
+  --page-top: 2.6rem;
 
   /* ---- type: ~8% tighter than a proportional scale, since Fira Code is monospace (wide). */
   --font-ui: "Fira Code", Consolas, "DejaVu Sans Mono", Menlo, "Liberation Mono", monospace;
@@ -165,9 +186,15 @@
   /* ---- shell navigation (nav.css). The shell sets the offsets to the space the rail or the
      tab bar takes, so toasts and the player bar can sit clear of it. */
   --rail-w: 7.2rem;
+  /* A rail row: a --nav-tile square (the icon centred in it), --nav-gap apart; the brand row is
+     one more tile. */
+  --nav-tile: 5.2rem;
+  --nav-gap: 0.8rem;
   /* The nav drawer (TV focus, web hover): a panel this wide slides over the content. */
   --drawer-w: 26rem;
-  --tabbar-h: 6.6rem;
+  /* The phone bar and its slots (a 0.4rem inset all round). */
+  --tabbar-h: 6.4rem;
+  --tab-h: 5.6rem;
   --nav-offset-left: 0px;
   --nav-offset-bottom: 0px;
   /* The Windows app's drag strip (WindowControls, 0.3.3): the top band the window moves by. */
@@ -184,10 +211,12 @@ html.tv {
 }
 
 @media (max-width: 899.98px) {
-  :root { --pad: 2.5rem; }
+  :root { --pad: 2.4rem; }
+  /* Touch: buttons, small buttons and chips reach the hit floor. */
+  html:not(.tv) { --ctl-h: var(--hit-min); --ctl-h-sm: var(--hit-min); }
 }
 @media (max-width: 599.98px) {
-  :root { --pad: 1.5rem; }
+  :root { --pad: 1.6rem; }
 }
 
 /* ---- root sizing: 120rem across at >=1280px and on TV. Below 1280 the size changes

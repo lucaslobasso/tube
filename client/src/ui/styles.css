@@ -29,7 +29,8 @@ h1, h2, p { margin: 0; }
   bottom: 0;
   overflow-x: hidden;
   overflow-y: auto;
-  padding: var(--s6) var(--pad) var(--s7);
+  /* --page-top (transit-ui): the title row centres on the rail brand's line. */
+  padding: var(--page-top) var(--pad) var(--s7);
   -webkit-overflow-scrolling: touch;
   z-index: 0;
 }
@@ -44,19 +45,22 @@ html:not(.tv) .screen { padding-bottom: calc(var(--player-h) + var(--s6)); }
 .screen::-webkit-scrollbar-track, .now-queue-list::-webkit-scrollbar-track { background: transparent; }
 .screen-fixed { overflow: hidden; }
 
+/* The page title (same in the three apps): fs-xl, 600, one --title-lh line, caps centred on it. */
 .page-title {
-  margin-bottom: var(--s5);
+  position: relative;
+  top: 0.062em;
+  margin-bottom: var(--s4);
   color: var(--text);
-  font-size: var(--fs-2xl);
-  font-weight: 700;
+  font-size: var(--fs-xl);
+  font-weight: 600;
   letter-spacing: var(--ls-tight);
-  line-height: var(--lh-tight);
+  line-height: var(--title-lh);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 /* Library: its title on a strip of Ivory Mist paper (transit --paper), the account's own space. */
-.page-title-paper { display: inline-block; padding: 0.3rem 1.6rem 0.5rem; border-radius: var(--r-lg); background: var(--paper); color: var(--on-paper); }
+.page-title-paper { display: inline-block; padding: 0 var(--s4); border-radius: var(--r-lg); background: var(--paper); color: var(--on-paper); }
 .hint { margin: var(--s2) 0; color: var(--muted); font-size: var(--fs-sm); }
 .section { margin-bottom: var(--s5); }
 .section > .section-title { margin-top: 0; }
@@ -279,8 +283,6 @@ html:not(.tv) .now { padding-bottom: var(--player-h); }
 @media (max-width: 599.98px) {
   :root { --tile-w: 12.5rem; --hero-art: 16rem; }
   .app-shell { --player-h: 6.4rem; }
-  html:not(.tv) .screen { padding-top: var(--s5); }
-  html:not(.tv) .page-title { margin-bottom: var(--s4); font-size: var(--fs-xl); }
   html:not(.tv) .hero { display: block; }
   html:not(.tv) .hero-art { margin: 0 0 var(--s4); }
   html:not(.tv) .hero-title { font-size: var(--fs-xl); }

@@ -13,7 +13,6 @@ export function ArtistScreen(props: { active: boolean; id: string }) {
       <Loader state={state}>
         {(a) => (
           <>
-            <div class="art-backdrop art-backdrop-top" aria-hidden="true"><Art src={a.thumb} px={120} class="art-backdrop-img" /></div>
             <header class="hero hero-artist">
               <Art src={a.thumb} px={400} round class="hero-art" />
               <div class="hero-text">

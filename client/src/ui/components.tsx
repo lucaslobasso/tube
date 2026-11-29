@@ -327,7 +327,7 @@ export function ShelfRow(props: { title: string; items: Card[]; first?: boolean;
   const tiles = props.items.map((c, i) => <Tile key={c.kind + c.id + i} card={c} first={props.first && i === 0} />)
   return (
     <section class="shelf">
-      <h2 class="section-title">{props.title}</h2>
+      <h2 class="section-title">{props.first ? <span class="title-paper">{props.title}</span> : props.title}</h2>
       {props.grid
         ? <div class="shelf-grid">{tiles}</div>
         : (

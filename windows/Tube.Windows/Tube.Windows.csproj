@@ -11,6 +11,7 @@
     <RootNamespace>Tube.Windows</RootNamespace>
     <!-- The brand files are vendored by transit-ui (sync.mjs) into this folder. -->
     <ApplicationIcon>tube.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
     <!-- publish.ps1 passes the version from client/package.json (the one version source). -->
     <Version>0.1.0</Version>

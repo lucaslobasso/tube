@@ -33,8 +33,10 @@ COPY --from=web /src/client/dist /app/web
 COPY --from=web /src/client/dist-tizen/tv /app/web/tv
 RUN chmod +x /app/tube-server && mkdir -p /data && chown app /data
 
+# The Google sign-in (refresh token) is kept in TUBE_DATA; mount a volume there.
 ENV TUBE_PORT=7336 \
-    TUBE_WEB=/app/web
+    TUBE_WEB=/app/web \
+    TUBE_DATA=/data
 USER app
 EXPOSE 7336
 ENTRYPOINT ["/app/tube-server"]

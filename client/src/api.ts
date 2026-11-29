@@ -31,6 +31,10 @@ export interface Card {
 export interface Shelf {
   title: string
   items: Card[]
+  /** 'albums' = the artist's full album list (no EPs/singles); 'liked' | 'playlists' | 'artists' on the signed-in home. */
+  kind?: string
+  /** A collection id that opens the whole shelf (e.g. 'LM' for liked songs). */
+  open?: string
 }
 
 export interface SearchResult {
@@ -64,8 +68,8 @@ export interface RadioResult {
   continuation?: string
 }
 
-/** "anonymous" (no account), "signedIn", or "expired" (the server's cookies were refused). */
-export type AccountState = 'anonymous' | 'signedIn' | 'expired'
+/** "anonymous", "pending" (Google sign-in started, waiting for the user), "signedIn", or "expired" (Google refused the server's sign-in). */
+export type AccountState = 'anonymous' | 'pending' | 'signedIn' | 'expired'
 
 export interface Info {
   name: string
@@ -74,6 +78,8 @@ export interface Info {
   /** Missing on servers older than the account feature. */
   account?: AccountState
   accountName?: string
+  /** True when Google sign-in is configured on the server; missing = false. */
+  accountLogin?: boolean
 }
 
 export interface LibraryResult {
@@ -148,6 +154,17 @@ function setReachable(r: boolean): void {
   for (const fn of reachListeners.slice()) fn(r)
 }
 
+/** GET /api/account and the login / logout answers. expiresAt is unix seconds. */
+export interface AccountStatus {
+  state: AccountState
+  name: string
+  userCode?: string
+  verificationUrl?: string
+  expiresAt?: number
+  error?: string
+  loginAvailable: boolean
+}
+
 export class Api {
   constructor(public readonly base: string) {}
 
@@ -186,6 +203,10 @@ export class Api {
   artist(id: string) { return this.get<ArtistPage>('/artist/' + encodeURIComponent(id)) }
 
   // ---- account (401 when the server is not signed in) ----
+  accountStatus() { return this.get<AccountStatus>('/account') }
+  /** Starts the Google device flow: state 'pending' with userCode + verificationUrl. */
+  login() { return this.post<AccountStatus>('/account/login', {}) }
+  logout() { return this.post<AccountStatus>('/account/logout', {}) }
   library() { return this.get<LibraryResult>('/library') }
   likeStatus(id: string) { return this.get<{ rating: Rating }>('/like/' + encodeURIComponent(id)) }
   rate(id: string, rating: Rating) { return this.post<{ rating: Rating }>('/like/' + encodeURIComponent(id), { rating }) }

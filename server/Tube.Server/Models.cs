@@ -12,7 +12,12 @@ public sealed record Track(string Id, string Title, Ref[] Artists, Ref? Album, i
 /// <summary>Something to open or play from a grid. Kind is song, video, album, playlist or artist.</summary>
 public sealed record Card(string Kind, string Id, string Title, string Subtitle, string Thumb, Track? Track);
 
-public sealed record Shelf(string Title, Card[] Items);
+/// <summary>
+/// A row of cards. Kind (optional) says what the shelf is: "albums" on an artist page is the artist's
+/// full album list (EPs and singles left out); on the signed-in home "liked", "playlists", "artists".
+/// Open (optional) is a playlist id that opens the whole list (e.g. "LM" for liked songs).
+/// </summary>
+public sealed record Shelf(string Title, Card[] Items, string? Kind = null, string? Open = null);
 
 public sealed record SearchResult(Track[] Songs, Card[] Albums, Card[] Artists, Card[] Playlists);
 
@@ -27,8 +32,21 @@ public sealed record ArtistPage(string Id, string Name, string Thumb, RadioStart
 
 public sealed record RadioResult(Track[] Tracks, string? Continuation);
 
-/// <summary>Account is "anonymous", "signedIn" or "expired"; AccountName only when signed in and known.</summary>
-public sealed record InfoResponse(string Name, string Version, bool Extractor, string Account = "anonymous", string? AccountName = null);
+/// <summary>
+/// Account is "anonymous", "pending", "signedIn" or "expired"; AccountName only when known.
+/// AccountLogin: Google sign-in is configured (TUBE_GOOGLE_CLIENT_ID / TUBE_GOOGLE_CLIENT_SECRET).
+/// </summary>
+public sealed record InfoResponse(string Name, string Version, bool Extractor, string Account = "anonymous", string? AccountName = null, bool AccountLogin = false);
+
+/// <summary>
+/// GET /api/account. State: "anonymous", "pending" (UserCode / VerificationUrl / ExpiresAt, unix seconds,
+/// are set: the user enters the code there), "signedIn" or "expired" (sign in again). Error: why the last
+/// sign-in did not finish (e.g. "access_denied", "expired_token").
+/// </summary>
+public sealed record AccountInfo(string State, string? Name, string? UserCode, string? VerificationUrl, long? ExpiresAt, string? Error, bool LoginAvailable);
+
+/// <summary>What is kept in TUBE_DATA/google.json. Expired: Google refused the refresh token.</summary>
+public sealed record GoogleToken(string RefreshToken, string? Name, bool Expired = false);
 
 /// <summary>The signed-in library. Sections that did not load are empty.</summary>
 public sealed record LibraryResult(Card[] Playlists, Track[] Liked, Card[] Albums, Card[] Artists, Track[] History);
@@ -63,4 +81,6 @@ public sealed record ErrorResponse(string Error);
 [JsonSerializable(typeof(AddBody))]
 [JsonSerializable(typeof(CreateBody))]
 [JsonSerializable(typeof(CreatedPlaylist))]
+[JsonSerializable(typeof(AccountInfo))]
+[JsonSerializable(typeof(GoogleToken))]
 public partial class TubeJson : JsonSerializerContext;

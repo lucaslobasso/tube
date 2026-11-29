@@ -1,9 +1,13 @@
 namespace Tube.Server;
 
 public sealed record Options(int Port, string Lang, string Region, string ClientVersion, string WebDir,
-    string? ResolverUrl = null, string? ResolverToken = null, string? Cookies = null, string? ResolverAccountToken = null)
+    string? ResolverUrl = null, string? ResolverToken = null,
+    string? GoogleClientId = null, string? GoogleClientSecret = null, string DataDir = "data", bool LegacyCookies = false)
 {
     public const string Version = "0.1.0";
+
+    /// <summary>Google sign-in is available: both halves of the OAuth client are set.</summary>
+    public bool LoginAvailable => GoogleClientId is not null && GoogleClientSecret is not null;
 
     public static Options From(IConfiguration c)
     {
@@ -13,6 +17,8 @@ public sealed record Options(int Port, string Lang, string Region, string Client
             return string.IsNullOrWhiteSpace(v) ? fallback : v.Trim();
         }
         static string? Opt(IConfiguration c, string key) => S(c, key, "") is var v && v.Length > 0 ? v : null;
+        // New settings are read under their TUBE_ name only (no Station / Tunebox fallback).
+        static string? New(IConfiguration c, string key) => string.IsNullOrWhiteSpace(c[key]) ? null : c[key]!.Trim();
 
         var portText = S(c, "TUBE_PORT", "7336");
         if (!int.TryParse(portText, out var port) || port is < 1 or > 65535)
@@ -28,10 +34,13 @@ public sealed record Options(int Port, string Lang, string Region, string Client
             // Optional yt-resolver sidecar: audio always comes from it (no yt-dlp in this server).
             NormalizeUrl(Get(c, "TUBE_RESOLVER_URL")),
             Opt(c, "TUBE_RESOLVER_TOKEN"),
-            // Optional YouTube Music account: a Netscape cookies.txt, read only, reloaded when it changes.
-            Opt(c, "TUBE_COOKIES"),
-            // Sent as X-Resolver-Account so yt-resolver uses its own copy of the same cookies for audio.
-            Opt(c, "TUBE_RESOLVER_ACCOUNT_TOKEN"));
+            // Optional Google sign-in (OAuth client of type "TVs and Limited Input devices").
+            New(c, "TUBE_GOOGLE_CLIENT_ID"),
+            New(c, "TUBE_GOOGLE_CLIENT_SECRET"),
+            // Writable folder for google.json (the refresh token).
+            New(c, "TUBE_DATA") ?? Path.Combine(AppContext.BaseDirectory, "data"),
+            // The cookies.txt account was replaced by Google sign-in; these are only noticed to say so.
+            Opt(c, "TUBE_COOKIES") is not null || Opt(c, "TUBE_RESOLVER_ACCOUNT_TOKEN") is not null);
     }
 
     /// <summary>

@@ -36,7 +36,7 @@ export function ArtistScreen(props: { active: boolean; id: string }) {
                 <TrackList tracks={a.songs} showArt showAlbum currentId={current ? current.id : undefined} onPlay={(i) => player.play(a.songs, i)} />
               </section>
             ) : null}
-            {a.shelves.map((sh, i) => <ShelfRow key={sh.title + i} title={sh.title} items={sh.items} />)}
+            {a.shelves.map((sh, i) => <ShelfRow key={sh.title + i} title={sh.title} items={sh.items} grid={sh.kind === 'albums'} />)}
             {!a.songs.length && !a.shelves.length ? (
               <EmptyState icon="user" title="Nothing here yet" text="YouTube Music has no songs or albums listed for this artist.">
                 <Button first={!a.radio} onClick={() => nav.back()}><Icon name="chevron-left" />Go back</Button>

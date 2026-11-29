@@ -315,7 +315,7 @@ function Main(props: { server: string; setServer(url: string | null): void }) {
   useEffect(() => {
     setExpiredHandler(markExpired)
     const off = onAccountChange((a) => {
-      if (takeExpiredToast(a.state)) showToast('YouTube Music sign-in expired — refresh cookies', true)
+      if (takeExpiredToast(a.state)) showToast('YouTube Music sign-in expired — sign in again in Settings', true)
     })
     api.info().then(setAccountFromInfo, () => undefined)
     return off

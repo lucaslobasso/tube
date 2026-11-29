@@ -2,7 +2,7 @@
 
 A small, fast YouTube Music player for Windows and Samsung TVs (Tizen 5.0 and 5.5).
 
-Search, browse home, albums, playlists and artists, and play with an endless radio after your pick, like YouTube Music does. No ads, no video. Works without an account; with your YouTube Music account (optional, see [Account](#youtube-music-account)) you get your own Home, a Library tab, likes and playlists. The TV app is a small script (about 26 KB gzipped) meant for 2019 and 2020 Samsung TVs.
+Search, browse home, albums, playlists and artists, and play with an endless radio after your pick, like YouTube Music does. No ads, no video. Works without an account; with your YouTube account (optional, Google sign-in, see [Account](#youtube-account)) Home and the Library tab show your liked songs, playlists and artists, plus likes and add to playlist. The TV app is a small script (about 26 KB gzipped) meant for 2019 and 2020 Samsung TVs.
 
 > Unofficial. Tube uses YouTube Music's private web API and [yt-dlp](https://github.com/yt-dlp/yt-dlp). It is for personal use, is not affiliated with Google or YouTube, and can break when YouTube changes things.
 
@@ -32,7 +32,7 @@ The compose file runs two containers: the Tube server (a slim image with no yt-d
 docker compose -f docker/compose.yaml up -d --build
 ```
 
-Then point the TV app at this machine's IP; the Windows app uses `http://localhost:7336` by default (set `"server"` in `tube.json` for another address). When playback breaks after a YouTube change, `docker restart yt-resolver` updates yt-dlp. Settings go in `docker/compose.yaml` (or a `.env` next to it): `TUBE_REGION`, `TUBE_LANG`, `TUBE_PORT`, `YTR_PORT`, `YTR_TOKEN` (optional shared secret), `YTR_UPDATE_YTDLP`, `YT_RESOLVER_REPO`, and for the account `TUBE_ACCOUNT_DIR` and `TUBE_ACCOUNT_TOKEN` (see below).
+Then point the TV app at this machine's IP; the Windows app uses `http://localhost:7336` by default (set `"server"` in `tube.json` for another address). When playback breaks after a YouTube change, `docker restart yt-resolver` updates yt-dlp. Settings go in `docker/compose.yaml` (or a `.env` next to it): `TUBE_REGION`, `TUBE_LANG`, `TUBE_PORT`, `YTR_PORT`, `YTR_TOKEN` (optional shared secret), `YTR_UPDATE_YTDLP`, `YT_RESOLVER_REPO`, and for the account `TUBE_GOOGLE_CLIENT_ID`, `TUBE_GOOGLE_CLIENT_SECRET` and `TUBE_DATA_DIR` (see below).
 
 CI builds and smoke-tests the image on every push and publishes `ghcr.io/lucaslobasso/tube:latest` from `main` (private: `docker login ghcr.io` before pulling).
 
@@ -105,21 +105,26 @@ Server, environment variables:
 | `TUBE_REGION` | (from IP) | Two-letter region for charts and home, e.g. `AR`. |
 | `TUBE_WEB` | `web` next to the server | Folder of the web client it serves. |
 | `TUBE_CLIENT_VERSION` | built in | WEB_REMIX client version sent to YouTube; bump it if YouTube starts refusing requests. |
-| `TUBE_COOKIES` | (unset) | Path to a YouTube Music `cookies.txt` (Netscape format). Read only, re-read when it changes. See [Account](#youtube-music-account). |
-| `TUBE_RESOLVER_ACCOUNT_TOKEN` | (unset) | Sent as `X-Resolver-Account` while signed in, so yt-resolver resolves audio with the account too. Must equal the resolver's `YTR_ACCOUNT_TOKEN`. |
+| `TUBE_GOOGLE_CLIENT_ID`, `TUBE_GOOGLE_CLIENT_SECRET` | (unset) | Google OAuth client ("TVs and Limited Input devices"). Both set: Settings offers Google sign-in. See [Account](#youtube-account). |
+| `TUBE_DATA` | `<app dir>/data` (Docker: `/data`) | Writable folder for the sign-in (`google.json`). |
 
 The TV app stores its server address on the TV (Settings screen).
 
-### YouTube Music account
+### YouTube account
 
-Optional. The account lives on the server (all apps that use it share it); the apps never see the cookies.
+Optional. Sign-in is Google OAuth with the official YouTube Data API: you sign in once with a code, and it lasts until you revoke it (no cookies to re-export). The account lives on the server (all apps share it); the apps never see the tokens.
 
-1. Open a private (incognito) browser window and sign in at music.youtube.com.
-2. Export the cookies of that window as `cookies.txt` in Netscape format (any "cookies.txt" browser extension), then close the window without signing out (signing out ends the session the cookies belong to).
-3. Save the file where the server container reads it: `TUBE_COOKIES`; in Docker, `docker/account/cookies.txt` (or `TUBE_ACCOUNT_DIR`), mounted read-only into both containers, and set `TUBE_ACCOUNT_TOKEN` in `.env` to a long random string so yt-resolver also plays with the account. The file must be readable by the container user.
-4. No restart needed: the server re-reads the file when it changes. Settings → Account shows "Signed in as ...".
+One-time Google Cloud setup (about 5 minutes):
 
-Signed in: Home is your personalized feed, a **Library** tab shows your liked songs, playlists, albums, artists and recent plays, Now playing and each track's menu (the `⋮` button, or Right from a row) have Like, Dislike and Add to playlist (pick a playlist or create a private one), and audio is fetched with the account (Premium quality, age-restricted songs). When YouTube refuses the cookies (they expire, or you signed out), the server carries on anonymously, Settings says "Sign-in expired" and the apps show a one-time note: export the cookies again.
+1. At console.cloud.google.com create a project and enable **YouTube Data API v3**.
+2. OAuth consent screen: External, add yourself, then **Publish app** (In production). Leaving it in Testing makes Google expire the sign-in every 7 days. Unverified is fine for personal use (you click through a warning once).
+3. Credentials → Create OAuth client ID → type **TVs and Limited Input devices**. Put the ID and secret in `TUBE_GOOGLE_CLIENT_ID` / `TUBE_GOOGLE_CLIENT_SECRET` (Docker: `.env` next to `docker/compose.yaml`) and restart the container.
+
+Then in any app open Settings → Account → **Sign in with Google**, go to the address shown on your phone or computer and type the code. The refresh token is stored in `TUBE_DATA` (Docker: `docker/data/`, or `TUBE_DATA_DIR`).
+
+Signed in: Home shows only your data (liked songs, your playlists, the artists of your liked songs, most liked first), a **Library** tab has the same, private playlists open like any other, and Now playing and each track's menu (the `⋮` button, or Right from a row) have Like, Dislike and Add to playlist (pick a playlist or create a private one). With sign-in configured but nobody signed in, Home shows a sign-in prompt instead of anonymous recommendations. Not available through the official API: saved albums, other people's playlists you saved, history. Liked songs are your liked videos in the Music category. Audio is always fetched anonymously. Quota: 10,000 units/day per Google project (a like or add costs 50, a page of a list 1), far more than one household uses.
+
+If you revoke access in your Google account, Settings says "Sign-in expired": sign in again there.
 
 Security: anyone who can reach the server can use the account (browse the library, like, add to playlists). Keep it on your LAN. Requests that change the account need a JSON body and come only from the server's own page, the TV app or a local dev server.
 
@@ -151,7 +156,7 @@ Tube was called Station until v0.1.0, and Tunebox before that. Deprecated compat
 | Songs stopped playing after working before | YouTube changed something. Update yt-dlp: `docker restart yt-resolver`. |
 | Search and home fail with a 502 | YouTube refused the API call. Try again later, or set a newer `TUBE_CLIENT_VERSION`. |
 | The TV cannot connect | Check the PC's IP, that the containers run, and that the firewall allows port 7336. |
-| "YouTube Music sign-in expired" | The cookies were refused. Export `cookies.txt` again (step 2 above) and replace the file; no restart needed. |
+| "YouTube Music sign-in expired" | Google refused the saved sign-in (access revoked, or the Cloud app is still in Testing: 7-day limit). Sign in again in Settings → Account; publish the app to production to stop it recurring. |
 | The first song takes a few seconds | Normal: yt-resolver resolves it. The next track is resolved ahead, so it starts at once. |
 
 ## Development

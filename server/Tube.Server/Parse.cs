@@ -376,81 +376,55 @@ public static partial class Parse
         return new RadioResult(tracks, cont.Length > 0 ? cont : null);
     }
 
-    // ---- Account (signed-in only) ---------------------------------------------------------------
+    // ---- Artist albums (the discography page) --------------------------------------------------------
 
     /// <summary>
-    /// True when YouTube says the request was not signed in (responseContext.serviceTrackingParams
-    /// carries logged_in=0). No such parameter: not known, so false.
+    /// The albums carousel's "More" link on an artist page: the first carousel whose more button opens
+    /// the discography (MUSIC_PAGE_TYPE_ARTIST_DISCOGRAPHY), which is "Albums" ("Singles &amp; EPs" comes after).
+    /// Title is the carousel's title, so the shelf can be replaced. Null when the artist has none.
     /// </summary>
-    public static bool LoggedOut(JsonElement root)
+    public static (string Title, string BrowseId, string Params)? ArtistAlbumsLink(JsonElement root)
     {
-        foreach (var svc in root.At("responseContext", "serviceTrackingParams").Items())
-            foreach (var p in svc.At("params").Items())
-                if (p.At("key").Str() == "logged_in") return p.At("value").Str() == "0";
-        return false;
+        var contents = root.At("contents", "singleColumnBrowseResultsRenderer", "tabs", 0, "tabRenderer", "content", "sectionListRenderer", "contents");
+        foreach (var sec in contents.Items())
+        {
+            var header = sec.At("musicCarouselShelfRenderer", "header", "musicCarouselShelfBasicHeaderRenderer");
+            if (header.ValueKind != JsonValueKind.Object) continue;
+            var browse = header.At("moreContentButton", "buttonRenderer", "navigationEndpoint", "browseEndpoint");
+            if (browse.ValueKind != JsonValueKind.Object) browse = header.At("title", "runs", 0, "navigationEndpoint", "browseEndpoint");
+            if (PageType(browse) != "MUSIC_PAGE_TYPE_ARTIST_DISCOGRAPHY") continue;
+            var id = browse.At("browseId").Str();
+            if (id.Length == 0) continue;
+            return (Text(header.At("title")), id, browse.At("params").Str());
+        }
+        return null;
     }
 
     /// <summary>
-    /// Every item of a library page (liked playlists, albums, artists, liked songs, history): grids,
-    /// list shelves and item sections, in page order. Unknown sections are skipped.
+    /// The tiles of a grid page (the discography) or of its continuation, and the next continuation.
+    /// Shapes differ by API version, so the old (continuations) and new (continuationItemRenderer) are tried.
     /// </summary>
-    public static List<Card> LibraryCards(JsonElement root)
+    public static (List<Card> cards, string? continuation) Grid(JsonElement root)
     {
-        var cards = new List<Card>();
-        foreach (var tab in root.At("contents", "singleColumnBrowseResultsRenderer", "tabs").Items())
+        var grid = default(JsonElement);
+        foreach (var sec in root.At("contents", "singleColumnBrowseResultsRenderer", "tabs", 0, "tabRenderer", "content", "sectionListRenderer", "contents").Items())
         {
-            var contents = tab.At("tabRenderer", "content", "sectionListRenderer", "contents");
-            if (contents.ValueKind != JsonValueKind.Array) continue;
-            foreach (var sec in contents.Items()) Section(sec, cards);
-            break; // the first tab with a section list is the page
+            grid = sec.At("gridRenderer");
+            if (grid.ValueKind == JsonValueKind.Object) break;
+            grid = sec.At("itemSectionRenderer", "contents", 0, "gridRenderer");
+            if (grid.ValueKind == JsonValueKind.Object) break;
         }
-        // A continuation of a list shelf (not used for the first page, harmless otherwise).
-        foreach (var it in root.At("continuationContents", "musicShelfContinuation", "contents").Items())
-            if (AnyItem(it) is { } c) cards.Add(c);
-        return cards;
+        if (grid.ValueKind != JsonValueKind.Object) grid = root.At("continuationContents", "gridContinuation");
+        var items = grid.At("items");
+        if (items.ValueKind == JsonValueKind.Undefined) items = root.At("onResponseReceivedActions", 0, "appendContinuationItemsAction", "continuationItems");
+        var cont = grid.At("continuations", 0, "nextContinuationData", "continuation").Str();
+        if (cont.Length == 0) cont = ContinuationItem(items);
+        return (Cards(items).ToList(), cont.Length > 0 ? cont : null);
     }
 
-    static void Section(JsonElement sec, List<Card> into)
-    {
-        foreach (var it in sec.At("gridRenderer", "items").Items()) if (AnyItem(it) is { } c) into.Add(c);
-        foreach (var it in sec.At("musicShelfRenderer", "contents").Items()) if (AnyItem(it) is { } c) into.Add(c);
-        foreach (var inner in sec.At("itemSectionRenderer", "contents").Items()) Section(inner, into);
-    }
+    static readonly HashSet<string> NotAlbums = new(StringComparer.OrdinalIgnoreCase) { "EP", "Single" };
 
-    /// <summary>The songs of a library page (liked songs, history).</summary>
-    public static Track[] LibraryTracks(JsonElement root) =>
-        LibraryCards(root).Select(c => c.Track).OfType<Track>().ToArray();
-
-    /// <summary>"like", "dislike" or "none" for the video of a `next` response.</summary>
-    public static string LikeStatus(JsonElement root)
-    {
-        foreach (var a in root.At("playerOverlays", "playerOverlayRenderer", "actions").Items())
-        {
-            var s = a.At("likeButtonRenderer", "likeStatus").Str();
-            if (s.Length > 0) return Rating(s);
-        }
-        return "none";
-    }
-
-    static string Rating(string likeStatus) => likeStatus switch { "LIKE" => "like", "DISLIKE" => "dislike", _ => "none" };
-
-    /// <summary>The playlists a video can be added to (playlist/get_add_to_playlist).</summary>
-    public static PlaylistOption[] AddToPlaylist(JsonElement root)
-    {
-        var list = new List<PlaylistOption>();
-        foreach (var c in root.At("contents").Items())
-            foreach (var p in c.At("addToPlaylistRenderer", "playlists").Items())
-            {
-                var o = p.At("playlistAddToOptionRenderer");
-                var id = o.At("playlistId").Str();
-                if (id.Length == 0 || id == "WL") continue; // Watch later is not a music playlist
-                list.Add(new PlaylistOption(id, Text(o.At("title")), Thumb(o.At("thumbnail", "thumbnails")),
-                    o.At("containsSelectedVideos").Str() == "ALL"));
-            }
-        return list.ToArray();
-    }
-
-    /// <summary>The signed-in account's name (account/account_menu); empty when not found.</summary>
-    public static string AccountName(JsonElement root) =>
-        Text(root.At("actions", 0, "openPopupAction", "popup", "multiPageMenuRenderer", "header", "activeAccountHeaderRenderer", "accountName"));
+    /// <summary>An album tile, not an EP or a single (the subtitle starts with the type: "EP • 2019").</summary>
+    public static bool IsFullAlbum(Card c) =>
+        c.Kind == "album" && !NotAlbums.Contains(c.Subtitle.Split('•')[0].Trim());
 }

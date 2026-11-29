@@ -38,6 +38,8 @@ public sealed class Music(HttpClient http, Options opts)
     readonly TtlCache<Collection> collections = new(200);
     readonly TtlCache<ArtistPage> artists = new(100);
     readonly TtlCache<RadioResult> radios = new(100);
+    readonly TtlCache<Meta> metas = new(500);
+    readonly TtlCache<Lyrics> lyrics = new(200);
 
     static readonly TimeSpan Short = TimeSpan.FromMinutes(30);
     static readonly TimeSpan Long = TimeSpan.FromHours(6);
@@ -153,35 +155,64 @@ public sealed class Music(HttpClient http, Options opts)
     public void Forget(string browseId) => collections.Forget(browseId);
 
     /// <summary>
-    /// An artist page. When the albums carousel has a "More" link, its shelf is replaced by the full
-    /// album list from the discography page (EPs and singles left out) and marked Kind "albums".
+    /// An artist page. The Albums and Singles &amp; EPs carousels are replaced by the full lists from their
+    /// discography pages (kind "albums" / "singles"); related-artist carousels get kind "similar"; the
+    /// top songs become the full song playlist (up to 100). Every extra call falls back to the page's own data.
     /// </summary>
     public Task<ArtistPage> Artist(string id) => artists.Get(id, async () =>
     {
         ArtistPage page;
-        (string Title, string BrowseId, string Params)? link;
+        List<(string Title, string BrowseId, string Params)> links;
+        string songsList;
         using (var doc = await Call("browse", $"\"browseId\":{Quote(id)}", "", CancellationToken.None))
         {
             page = Parse.Artist(doc.RootElement, id);
-            link = Parse.ArtistAlbumsLink(doc.RootElement);
+            links = Parse.ArtistDiscographyLinks(doc.RootElement);
+            songsList = Parse.ArtistSongsPlaylist(doc.RootElement);
         }
         if (page.Name.Length == 0) throw new UpstreamException("not found");
-        if (link is not { } l) return page;
 
-        List<Card> albums;
-        try { albums = await Discography(l.BrowseId, l.Params); }
-        catch (Exception e) when (e is UpstreamException or HttpRequestException or TaskCanceledException) { return page; } // keep the carousel
-        if (albums.Count == 0) return page;
+        var songsTask = TopSongs(songsList);
+        var lists = links.Select(async l =>
+        {
+            try { return await Discography(l.BrowseId, l.Params); }
+            catch (Exception e) when (e is UpstreamException or HttpRequestException or TaskCanceledException) { return new List<Card>(); }
+        }).ToArray();
+        await Task.WhenAll(lists.Cast<Task>().Append(songsTask));
 
         var shelves = page.Shelves.ToList();
-        var full = new Shelf(l.Title, albums.ToArray(), "albums");
-        var at = shelves.FindIndex(s => s.Title == l.Title);
-        if (at >= 0) shelves[at] = full;
-        else shelves.Insert(0, full);
-        return page with { Shelves = shelves.ToArray() };
+        for (var i = 0; i < links.Count; i++)
+        {
+            var l = links[i];
+            var raw = lists[i].Result;
+            var singles = l.Title.Contains("single", StringComparison.OrdinalIgnoreCase) || l.Title.Contains("EP", StringComparison.Ordinal);
+            var cards = (singles ? raw.Where(c => c.Kind == "album" && !Parse.IsFullAlbum(c)) : raw.Where(Parse.IsFullAlbum))
+                .DistinctBy(c => c.Id).Take(MaxArtistAlbums).ToArray();
+            var kind = singles ? "singles" : "albums";
+            var at = shelves.FindIndex(s => s.Title == l.Title);
+            if (cards.Length == 0)
+            {
+                // Keep the carousel, tagged, when the discography call failed or was empty.
+                if (at >= 0) shelves[at] = shelves[at] with { Kind = kind };
+                continue;
+            }
+            var shelf = new Shelf(l.Title, cards, kind);
+            if (at >= 0) shelves[at] = shelf;
+            else shelves.Insert(singles ? shelves.Count : 0, shelf);
+        }
+        var songs = songsTask.Result;
+        return page with { Shelves = shelves.ToArray(), Songs = songs.Length > page.Songs.Length ? songs : page.Songs };
     }, _ => Long);
 
-    /// <summary>Every album of a discography page (browseId MPAD... + params), following continuations, up to 200.</summary>
+    /// <summary>Up to 100 tracks of the artist's top-songs playlist; empty on any failure.</summary>
+    async Task<Track[]> TopSongs(string browseId)
+    {
+        if (browseId.Length == 0) return [];
+        try { return (await Collection(browseId)).Tracks.Take(100).ToArray(); }
+        catch (Exception e) when (e is UpstreamException or HttpRequestException or TaskCanceledException) { return []; }
+    }
+
+    /// <summary>Every tile of a discography page (browseId MPAD... + params), following continuations, up to 200.</summary>
     async Task<List<Card>> Discography(string browseId, string browseParams)
     {
         var fields = $"\"browseId\":{Quote(browseId)}" + (browseParams.Length > 0 ? $",\"params\":{Quote(Uri.UnescapeDataString(browseParams))}" : "");
@@ -198,7 +229,32 @@ public sealed class Music(HttpClient http, Options opts)
             cards.AddRange(more);
             cont = next;
         }
-        return cards.Where(Parse.IsFullAlbum).DistinctBy(c => c.Id).Take(MaxArtistAlbums).ToList();
+        return cards;
+    }
+
+    /// <summary>Album, artist and lyrics availability of a track (one `next` call, cached 6 h).</summary>
+    public async Task<TrackInfo> TrackInfo(string videoId) => (await TrackMeta(videoId)).Info;
+
+    sealed record Meta(TrackInfo Info, string? LyricsId);
+
+    Task<Meta> TrackMeta(string videoId) => metas.Get(videoId, async () =>
+    {
+        using var doc = await Call("next", $"\"videoId\":{Quote(videoId)},\"isAudioOnly\":true", "", CancellationToken.None);
+        var (info, lyricsId) = Parse.TrackInfoOf(doc.RootElement, videoId);
+        return new Meta(info, lyricsId);
+    }, _ => Long);
+
+    /// <summary>The lyrics of a track, or null when it has none.</summary>
+    public async Task<Lyrics?> Lyrics(string videoId)
+    {
+        var meta = await TrackMeta(videoId);
+        if (meta.LyricsId is null) return null;
+        var found = await lyrics.Get(meta.LyricsId, async () =>
+        {
+            using var doc = await Call("browse", $"\"browseId\":{Quote(meta.LyricsId)}", "", CancellationToken.None);
+            return Parse.LyricsOf(doc.RootElement) ?? new Lyrics("", null);
+        }, _ => Long);
+        return found.Text.Length > 0 ? found : null;
     }
 
     /// <summary>

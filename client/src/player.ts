@@ -6,7 +6,8 @@ import { rlog } from './ui/transit/src/shell/remote-log'
 import { postToHost } from './platform'
 import { appendUnique, needsMore, nextIndex, prevIndex, shuffleUpcoming } from './queue'
 import type { Repeat } from './queue'
-import { loadVolume, saveVolume } from './store'
+import { loadVol, saveVol } from './store'
+import { fromGain, toGain } from './volume'
 
 export interface PlayerState {
   tracks: Track[]
@@ -33,11 +34,12 @@ export class Player {
   private radioDone = false
   private failures = 0
   private prepared = ''
+  private vol = loadVol()
 
   constructor(private api: Api) {
     const a = document.createElement('audio')
     a.preload = isLow() ? 'metadata' : 'auto'
-    a.volume = loadVolume()
+    a.volume = toGain(this.vol)
     this.audio = a
     a.addEventListener('playing', () => { this.failures = 0; this.set({ playing: true, loading: false, error: '' }); this.prepareNext() })
     a.addEventListener('pause', () => this.set({ playing: false }))
@@ -45,8 +47,20 @@ export class Player {
     a.addEventListener('canplay', () => this.set({ loading: false }))
     a.addEventListener('ended', () => this.advance(false))
     a.addEventListener('error', () => this.onError())
-    a.addEventListener('volumechange', () => saveVolume(a.volume))
+    a.addEventListener('volumechange', () => {
+      // Our own change keeps p; anything else (Media Session, other code) maps back through the curve.
+      if (Math.abs(a.volume - toGain(this.vol)) > 1e-4) this.vol = fromGain(a.volume)
+      saveVol(this.vol)
+    })
     this.setupMediaSession()
+  }
+
+  /** The volume slider position (0..1); the audio gain is its cube. */
+  get volume(): number { return this.vol }
+  setVolume(p: number): void {
+    this.vol = Math.max(0, Math.min(1, Math.round(p * 100) / 100))
+    this.audio.volume = toGain(this.vol)
+    saveVol(this.vol)
   }
 
   get state(): PlayerState { return this.s }

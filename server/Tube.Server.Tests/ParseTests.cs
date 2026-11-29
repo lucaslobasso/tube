@@ -186,4 +186,81 @@ public class ParseTests
         Assert.Single(b);
         Assert.Equal("C3", c2);
     }
+
+    [Fact]
+    public void Track_info_has_album_artist_and_the_lyrics_id()
+    {
+        var (info, lyricsId) = Parse.TrackInfoOf(Load("next_lyrics"), "khnokW3Mw24");
+        Assert.True(info.Lyrics);
+        Assert.StartsWith("MPLY", lyricsId);
+        Assert.Equal("Random Access Memories", info.Album?.Name);
+        Assert.StartsWith("MPREb", info.Album?.Id);
+        Assert.Equal("Daft Punk", info.Artist?.Name);
+        Assert.StartsWith("UC", info.Artist?.Id);
+    }
+
+    [Fact]
+    public void Track_info_without_a_lyrics_tab_says_so()
+    {
+        using var doc = JsonDocument.Parse("""
+            {"contents":{"singleColumnMusicWatchNextResultsRenderer":{"tabbedRenderer":{"watchNextTabbedResultsRenderer":{"tabs":[
+              {"tabRenderer":{"title":"Up next","content":{"musicQueueRenderer":{"content":{"playlistPanelRenderer":{"contents":[
+                {"playlistPanelVideoRenderer":{"videoId":"aaaaaaaaaaa","title":{"runs":[{"text":"T"}]},
+                 "longBylineText":{"runs":[{"text":"Someone"}]}}}]}}}}}},
+              {"tabRenderer":{"title":"Lyrics","unselectable":true}}]}}}}}
+            """);
+        var (info, lyricsId) = Parse.TrackInfoOf(doc.RootElement, "aaaaaaaaaaa");
+        Assert.False(info.Lyrics);
+        Assert.Null(lyricsId);
+        Assert.Null(info.Album);
+        Assert.Equal("Someone", info.Artist?.Name);
+    }
+
+    [Fact]
+    public void Lyrics_page_has_text_and_source()
+    {
+        var l = Parse.LyricsOf(Load("lyrics"));
+        Assert.NotNull(l);
+        Assert.True(l!.Text.Length > 50);
+        Assert.Contains((char)10, l.Text);
+        Assert.StartsWith("Source:", l.Source);
+    }
+
+    [Fact]
+    public void Lyrics_and_track_info_never_throw_on_odd_input()
+    {
+        using var doc = JsonDocument.Parse("{}");
+        Assert.Null(Parse.LyricsOf(doc.RootElement));
+        var (info, id) = Parse.TrackInfoOf(doc.RootElement, "aaaaaaaaaaa");
+        Assert.False(info.Lyrics);
+        Assert.Null(id);
+        Assert.Empty(Parse.ArtistDiscographyLinks(doc.RootElement));
+        Assert.Equal("", Parse.ArtistSongsPlaylist(doc.RootElement));
+        using var odd = JsonDocument.Parse("""{"contents":{"sectionListRenderer":{"contents":[{"musicDescriptionShelfRenderer":{"description":{"runs":[]}}}]}}}""");
+        Assert.Null(Parse.LyricsOf(odd.RootElement));
+    }
+
+    [Fact]
+    public void Artist_page_links_both_discography_carousels_the_songs_playlist_and_tags_similar()
+    {
+        var root = Load("artist");
+        var links = Parse.ArtistDiscographyLinks(root);
+        Assert.Equal(["Albums", "Singles & EPs"], links.Select(l => l.Title));
+        Assert.Equal("ggMIegYIAhoCAQI%3D", links[1].Params);
+        Assert.StartsWith("VL", Parse.ArtistSongsPlaylist(root));
+        var a = Parse.Artist(root, "UCRr1xG_2WIDs18a6cIiCxeA");
+        var similar = Assert.Single(a.Shelves, s => s.Kind == "similar");
+        Assert.Equal("Fans might also like", similar.Title);
+        Assert.All(a.Shelves.Where(s => s.Kind is null), s => Assert.NotEqual("artist", s.Items[0].Kind));
+    }
+
+    [Fact]
+    public void Singles_discography_page_parses_into_non_album_tiles()
+    {
+        var (cards, _) = Parse.Grid(Load("artist_singles"));
+        Assert.NotEmpty(cards);
+        var singles = cards.Where(c => c.Kind == "album" && !Parse.IsFullAlbum(c)).ToList();
+        Assert.NotEmpty(singles);
+        Assert.All(singles, c => Assert.StartsWith("MPREb", c.Id));
+    }
 }

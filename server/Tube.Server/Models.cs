@@ -13,8 +13,8 @@ public sealed record Track(string Id, string Title, Ref[] Artists, Ref? Album, i
 public sealed record Card(string Kind, string Id, string Title, string Subtitle, string Thumb, Track? Track);
 
 /// <summary>
-/// A row of cards. Kind (optional) says what the shelf is: "albums" on an artist page is the artist's
-/// full album list (EPs and singles left out); on the signed-in home "liked", "playlists", "artists".
+/// A row of cards. Kind (optional) says what the shelf is: on an artist page "albums" is the full album
+/// list (EPs and singles left out), "singles" the EPs and singles, "similar" the related artists; on the signed-in home "liked", "playlists", "artists".
 /// Open (optional) is a playlist id that opens the whole list (e.g. "LM" for liked songs).
 /// </summary>
 public sealed record Shelf(string Title, Card[] Items, string? Kind = null, string? Open = null);
@@ -65,6 +65,12 @@ public sealed record CreateBody(string Title, string? VideoId);
 
 public sealed record CreatedPlaylist(string Id);
 
+/// <summary>GET /api/track/{id}: where a track belongs and whether lyrics exist (GET /api/lyrics/{id}).</summary>
+public sealed record TrackInfo(Ref? Album, Ref? Artist, bool Lyrics);
+
+/// <summary>GET /api/lyrics/{id}. Source is the provider line, e.g. "Source: Musixmatch".</summary>
+public sealed record Lyrics(string Text, string? Source);
+
 public sealed record ErrorResponse(string Error);
 
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase, DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
@@ -73,6 +79,8 @@ public sealed record ErrorResponse(string Error);
 [JsonSerializable(typeof(Collection))]
 [JsonSerializable(typeof(ArtistPage))]
 [JsonSerializable(typeof(RadioResult))]
+[JsonSerializable(typeof(TrackInfo))]
+[JsonSerializable(typeof(Lyrics))]
 [JsonSerializable(typeof(InfoResponse))]
 [JsonSerializable(typeof(ErrorResponse))]
 [JsonSerializable(typeof(LibraryResult))]

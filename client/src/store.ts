@@ -51,14 +51,21 @@ export function saveServer(url: string | null): void {
   write('server', url)
 }
 
-/** The saved volume. A saved (near) zero starts at full volume: the app should never open silent. */
-export function loadVolume(): number {
-  const v = parseFloat(read('volume') || '')
-  return v >= 0.05 && v <= 1 ? v : 1
+/**
+ * The saved volume slider position (0..1; the audio gain is its cube, see volume.ts). Without `vol`, a legacy linear
+ * `volume` becomes its cube root; first run is 0.5. A saved (near) zero starts at 0.5: the app should never open silent.
+ */
+export function loadVol(): number {
+  let v = parseFloat(read('vol') || '')
+  if (isNaN(v)) {
+    const legacy = parseFloat(read('volume') || '')
+    v = legacy >= 0 && legacy <= 1 ? Math.round(Math.cbrt(legacy) * 100) / 100 : 0.5
+  }
+  return v >= 0.05 && v <= 1 ? v : 0.5
 }
 
-export function saveVolume(v: number): void {
-  write('volume', String(v))
+export function saveVol(p: number): void {
+  write('vol', String(p))
 }
 
 /** Low consumption mode (lower audio quality, smaller art, no preloading). Off by default. */

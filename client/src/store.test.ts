@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { loadServer, migrateOldKeys } from './store'
+import { loadServer, loadVol, migrateOldKeys, saveVol } from './store'
 
 function fakeStorage(init: Record<string, string>) {
   const m = new Map(Object.entries(init))
@@ -57,5 +57,38 @@ describe('low mode', () => {
     vi.stubGlobal('localStorage', { getItem: () => { throw new Error('x') }, setItem: () => { throw new Error('x') }, removeItem: () => { throw new Error('x') }, length: 0, key: () => null })
     expect(loadLowMode()).toBe(false)
     expect(() => saveLowMode(true)).not.toThrow()
+  })
+})
+
+describe('loadVol', () => {
+  it('defaults to 0.5', () => {
+    vi.stubGlobal('localStorage', fakeStorage({}))
+    expect(loadVol()).toBe(0.5)
+  })
+  it('migrates the legacy linear volume by cube root', () => {
+    vi.stubGlobal('localStorage', fakeStorage({ 'tube:volume': '0.125' }))
+    expect(loadVol()).toBe(0.5)
+    vi.stubGlobal('localStorage', fakeStorage({ 'tube:volume': '0.06' }))
+    expect(loadVol()).toBe(0.39)
+  })
+  it('migrates tunebox:volume through the key migration', () => {
+    vi.stubGlobal('localStorage', fakeStorage({ 'tunebox:volume': '0.343' }))
+    migrateOldKeys()
+    expect(loadVol()).toBe(0.7)
+  })
+  it('prefers vol over the legacy volume', () => {
+    vi.stubGlobal('localStorage', fakeStorage({ 'tube:vol': '0.3', 'tube:volume': '1' }))
+    expect(loadVol()).toBe(0.3)
+  })
+  it('never opens silent', () => {
+    vi.stubGlobal('localStorage', fakeStorage({}))
+    saveVol(0)
+    expect(loadVol()).toBe(0.5)
+    saveVol(0.04)
+    expect(loadVol()).toBe(0.5)
+    saveVol(0.05)
+    expect(loadVol()).toBe(0.05)
+    vi.stubGlobal('localStorage', fakeStorage({ 'tube:volume': '0' }))
+    expect(loadVol()).toBe(0.5)
   })
 })

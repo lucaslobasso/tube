@@ -359,6 +359,8 @@ public static partial class Parse
             var allSongs = shelf.Items.All(c => c.Track is not null);
             if (songs.Count == 0 && allSongs && shelf.Items.All(c => c.Kind == "song"))
                 songs.AddRange(shelf.Items.Select(c => c.Track!));
+            else if (shelf.Items.All(c => c.Kind == "artist"))
+                shelves.Add(shelf with { Kind = "similar" });
             else
                 shelves.Add(shelf);
         }
@@ -383,8 +385,13 @@ public static partial class Parse
     /// the discography (MUSIC_PAGE_TYPE_ARTIST_DISCOGRAPHY), which is "Albums" ("Singles &amp; EPs" comes after).
     /// Title is the carousel's title, so the shelf can be replaced. Null when the artist has none.
     /// </summary>
-    public static (string Title, string BrowseId, string Params)? ArtistAlbumsLink(JsonElement root)
+    public static (string Title, string BrowseId, string Params)? ArtistAlbumsLink(JsonElement root) =>
+        ArtistDiscographyLinks(root).Cast<(string Title, string BrowseId, string Params)?>().FirstOrDefault();
+
+    /// <summary>Every carousel of an artist page whose "More" link opens a discography (Albums, Singles &amp; EPs), in page order.</summary>
+    public static List<(string Title, string BrowseId, string Params)> ArtistDiscographyLinks(JsonElement root)
     {
+        var links = new List<(string, string, string)>();
         var contents = root.At("contents", "singleColumnBrowseResultsRenderer", "tabs", 0, "tabRenderer", "content", "sectionListRenderer", "contents");
         foreach (var sec in contents.Items())
         {
@@ -395,7 +402,62 @@ public static partial class Parse
             if (PageType(browse) != "MUSIC_PAGE_TYPE_ARTIST_DISCOGRAPHY") continue;
             var id = browse.At("browseId").Str();
             if (id.Length == 0) continue;
-            return (Text(header.At("title")), id, browse.At("params").Str());
+            links.Add((Text(header.At("title")), id, browse.At("params").Str()));
+        }
+        return links;
+    }
+
+    /// <summary>The "Top songs" shelf's title link to the full song playlist (VL...), or "" when there is none.</summary>
+    public static string ArtistSongsPlaylist(JsonElement root)
+    {
+        var contents = root.At("contents", "singleColumnBrowseResultsRenderer", "tabs", 0, "tabRenderer", "content", "sectionListRenderer", "contents");
+        foreach (var sec in contents.Items())
+        {
+            var shelf = sec.At("musicShelfRenderer");
+            if (shelf.ValueKind != JsonValueKind.Object) continue;
+            var id = shelf.At("title", "runs", 0, "navigationEndpoint", "browseEndpoint", "browseId").Str();
+            if (id.Length == 0) id = shelf.At("bottomEndpoint", "browseEndpoint", "browseId").Str();
+            if (id.StartsWith("VL", StringComparison.Ordinal)) return id;
+        }
+        return "";
+    }
+
+    // ---- Track info and lyrics ----------------------------------------------------------------------
+
+    /// <summary>
+    /// Album, artist and lyrics availability of one track, from a `next` response for that video.
+    /// LyricsId is the private MPLY browse id (null when the track has no lyrics tab).
+    /// </summary>
+    public static (TrackInfo Info, string? LyricsId) TrackInfoOf(JsonElement root, string videoId)
+    {
+        var tabs = root.At("contents", "singleColumnMusicWatchNextResultsRenderer", "tabbedRenderer", "watchNextTabbedResultsRenderer", "tabs");
+        var panel = tabs.At(0, "tabRenderer", "content", "musicQueueRenderer", "content", "playlistPanelRenderer", "contents");
+        var tracks = panel.Items().Select(PanelVideo).OfType<Track>().ToList();
+        var me = tracks.FirstOrDefault(t => t.Id == videoId) ?? tracks.FirstOrDefault();
+        string? lyricsId = null;
+        foreach (var tab in tabs.Items())
+        {
+            var id = tab.At("tabRenderer", "endpoint", "browseEndpoint", "browseId").Str();
+            if (id.StartsWith("MPLY", StringComparison.Ordinal)) { lyricsId = id; break; }
+        }
+        var artist = me?.Artists.FirstOrDefault(a => a.Id.Length > 0) ?? me?.Artists.FirstOrDefault();
+        return (new TrackInfo(me?.Album, artist, lyricsId is not null), lyricsId);
+    }
+
+    /// <summary>The lyrics page: the text and its source line ("Source: Musixmatch"). Null when there is no text.</summary>
+    public static Lyrics? LyricsOf(JsonElement root)
+    {
+        var contents = root.At("contents", "sectionListRenderer", "contents");
+        if (contents.ValueKind != JsonValueKind.Array)
+            contents = root.At("contents", "singleColumnBrowseResultsRenderer", "tabs", 0, "tabRenderer", "content", "sectionListRenderer", "contents");
+        foreach (var sec in contents.Items())
+        {
+            var shelf = sec.At("musicDescriptionShelfRenderer");
+            if (shelf.ValueKind != JsonValueKind.Object) continue;
+            var text = Text(shelf.At("description")).Trim();
+            if (text.Length == 0) continue;
+            var source = Text(shelf.At("footer")).Trim();
+            return new Lyrics(text, source.Length > 0 ? source : null);
         }
         return null;
     }

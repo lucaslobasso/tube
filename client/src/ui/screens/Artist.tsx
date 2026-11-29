@@ -1,5 +1,8 @@
+import { useState } from 'preact/hooks'
+import type { ArtistPage } from '../../api'
 import { useApp, ScreenFrame } from '../app'
-import { Art, Button, EmptyState, Icon, Loader, ShelfRow, TrackList, useAsync } from '../components'
+import { Art, Button, EmptyState, Icon, Loader, TabButton, Tabs, Tile, TrackList, useAsync } from '../components'
+import { ARTIST_TAB_LABELS, artistTabs, type ArtistTabId } from '../artistTabs'
 import { usePlayerState } from '../PlayerBar'
 
 export function ArtistScreen(props: { active: boolean; id: string }) {
@@ -30,14 +33,8 @@ export function ArtistScreen(props: { active: boolean; id: string }) {
                 ) : null}
               </div>
             </header>
-            {a.songs.length ? (
-              <section class="section">
-                <h2 class="section-title">Top songs</h2>
-                <TrackList tracks={a.songs} showArt showAlbum currentId={current ? current.id : undefined} onPlay={(i) => player.play(a.songs, i)} />
-              </section>
-            ) : null}
-            {a.shelves.map((sh, i) => <ShelfRow key={sh.title + i} title={sh.title} items={sh.items} grid={sh.kind === 'albums'} />)}
-            {!a.songs.length && !a.shelves.length ? (
+            <ArtistTabs a={a} currentId={current ? current.id : undefined} />
+            {!a.songs.length && !artistTabs(a.shelves, 0).length ? (
               <EmptyState icon="user" title="Nothing here yet" text="YouTube Music has no songs or albums listed for this artist.">
                 <Button first={!a.radio} onClick={() => nav.back()}><Icon name="chevron-left" />Go back</Button>
               </EmptyState>
@@ -46,5 +43,27 @@ export function ArtistScreen(props: { active: boolean; id: string }) {
         )}
       </Loader>
     </ScreenFrame>
+  )
+}
+
+/** Albums / Singles & EPs / Top songs / Similar: only the tabs with content, the first one open. */
+function ArtistTabs(props: { a: ArtistPage; currentId?: string }) {
+  const { player } = useApp()
+  const { a } = props
+  const tabs = artistTabs(a.shelves, a.songs.length)
+  const [pick, setPick] = useState<ArtistTabId | ''>('')
+  if (!tabs.length) return null
+  const shown = tabs.filter((t) => t.id === pick)[0] || tabs[0]
+  return (
+    <section class="section">
+      <Tabs>
+        {tabs.map((t, i) => (
+          <TabButton key={t.id} label={ARTIST_TAB_LABELS[t.id]} on={t.id === shown.id} first={i === 0 && !a.songs.length && !a.radio} onClick={() => setPick(t.id)} />
+        ))}
+      </Tabs>
+      {shown.id === 'songs'
+        ? <TrackList tracks={a.songs} showArt showAlbum currentId={props.currentId} onPlay={(i) => player.play(a.songs, i)} />
+        : <div class="shelf-grid">{(shown.items || []).map((c, i) => <Tile key={c.kind + c.id + i} card={c} />)}</div>}
+    </section>
   )
 }

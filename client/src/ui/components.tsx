@@ -411,3 +411,26 @@ export function TrackList(props: {
     </div>
   )
 }
+
+// ---- tabs -------------------------------------------------------------------------------
+
+export function Tabs(props: { children: ComponentChildren }) {
+  return <div class="tabs" role="tablist">{props.children}</div>
+}
+
+export function TabButton(props: { label: string; on: boolean; onClick(): void; first?: boolean }) {
+  return (
+    <button
+      type="button"
+      class={'chip tab' + (props.on ? ' is-current' : '')}
+      data-f=""
+      data-f-first={props.first ? '' : undefined}
+      tabIndex={-1}
+      role="tab"
+      aria-selected={props.on}
+      onClick={props.onClick}
+    >
+      {props.label}
+    </button>
+  )
+}

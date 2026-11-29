@@ -31,10 +31,23 @@ export interface Card {
 export interface Shelf {
   title: string
   items: Card[]
-  /** 'albums' = the artist's full album list (no EPs/singles); 'liked' | 'playlists' | 'artists' on the signed-in home. */
+  /** 'albums' | 'singles' | 'similar' on an artist page (albums = the full album list); 'liked' | 'playlists' | 'artists' on the signed-in home. */
   kind?: string
   /** A collection id that opens the whole shelf (e.g. 'LM' for liked songs). */
   open?: string
+}
+
+/** GET /api/track/{id}: what Now playing needs to know about the song. */
+export interface TrackInfo {
+  album?: Ref
+  artist?: Ref
+  lyrics: boolean
+}
+
+/** GET /api/lyrics/{id} (404 when the song has none). */
+export interface Lyrics {
+  text: string
+  source?: string
 }
 
 export interface SearchResult {
@@ -184,9 +197,10 @@ export class Api {
       if (res.status === 204) return undefined as unknown as T
       if (res.ok) return res.json() as Promise<T>
       rlog('api', res.status + ' ' + path.split('?')[0], 'warn')
+      const fail = (msg: string): never => { throw Object.assign(new Error(msg), { status: res.status }) }
       return res.json().then(
-        (body: { error?: string }) => { throw new Error(body && body.error ? body.error : 'Server error ' + res.status) },
-        () => { throw new Error('Server error ' + res.status) },
+        (body: { error?: string }) => fail(body && body.error ? body.error : 'Server error ' + res.status),
+        () => fail('Server error ' + res.status),
       )
     }, () => {
       setReachable(false)
@@ -201,6 +215,14 @@ export class Api {
   album(id: string) { return this.get<Collection>('/album/' + encodeURIComponent(id)) }
   playlist(id: string) { return this.get<Collection>('/playlist/' + encodeURIComponent(id)) }
   artist(id: string) { return this.get<ArtistPage>('/artist/' + encodeURIComponent(id)) }
+  trackInfo(id: string) { return this.get<TrackInfo>('/track/' + encodeURIComponent(id)) }
+  /** The lyrics, or null when the song has none (404). */
+  lyrics(id: string): Promise<Lyrics | null> {
+    return this.get<Lyrics>('/lyrics/' + encodeURIComponent(id)).catch((e: Error & { status?: number }) => {
+      if (e && e.status === 404) return null
+      throw e
+    })
+  }
 
   // ---- account (401 when the server is not signed in) ----
   accountStatus() { return this.get<AccountStatus>('/account') }

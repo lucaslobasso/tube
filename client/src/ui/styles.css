@@ -269,6 +269,34 @@ html:not(.tv) .now { padding-bottom: var(--player-h); }
 .tab-head-title { font-size: var(--fs-md); font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tab-head-sub { margin-top: 0.2rem; color: var(--muted); font-size: var(--fs-sm); }
 
+/* ---- now playing tabs + ivory queue + artist tabs ---- */
+/* The queue panel is Ivory Mist paper with Dark Coffee text: the tokens its children read are
+   redefined here (the .glass fill is set directly; --bg stays dark for the focus ring gap). */
+.now-queue {
+  background: var(--paper);
+  color: var(--on-paper);
+  --text: #2b2118;
+  --text-rgb: 43, 33, 24;
+  --text-2: #4b3e31;
+  --muted: #685c4e;
+  --line: rgba(43, 33, 24, 0.14);
+  --glass: rgba(43, 33, 24, 0.08);
+  --glass-strong: rgba(43, 33, 24, 0.16);
+  --surface-2: #ebe5cd;
+  --surface-3: #ddd5b9;
+  --secondary: #2b2118;
+  --secondary-rgb: 43, 33, 24;
+  --on-secondary: #f7f3e3;
+  --accent-text: #8a2511;
+  --focus: #a3331a;
+}
+.now-queue .tab-head-sub, .now-queue .card-sub { color: var(--muted); }
+.now-queue .shelf-grid { padding-top: var(--s1); }
+.now-queue .shelf-grid .tile { width: 13rem; margin-right: var(--s3); }
+.lyrics { padding: var(--s2) var(--s2) var(--s4); border-radius: var(--r-md); }
+.lyrics-text { white-space: pre-line; font-size: var(--fs-md); line-height: 1.7; color: var(--text); }
+.lyrics-source { margin-top: var(--s4); color: var(--muted); font-size: var(--fs-xs); }
+
 /* ---- below 900px (not TV): bottom tab bar, stacked Now playing, no volume ------------------- */
 
 @media (max-width: 899.98px) {
@@ -324,3 +352,6 @@ html:not(.tv) .now { padding-bottom: var(--player-h); }
 .setting-control { flex: 1 1 16rem; display: flex; align-items: center; flex-wrap: wrap; }
 .setting-control .btn { margin: 0 var(--s2) var(--s1) 0; }
 .list-empty { padding: var(--s2) 0; color: var(--muted); font-size: var(--fs-sm); border-top: 0.1rem solid var(--line); }
+
+/* ---- player bar progress + volume ---- */
+.progress-fill { height: 100%; background: var(--progress-fill); }

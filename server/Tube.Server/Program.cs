@@ -148,6 +148,21 @@ api.MapGet("/artist/{id}", (Music m, string id) => Guard(async () =>
     return Results.Json(await m.Artist(id), TubeJson.Default.ArtistPage);
 }));
 
+api.MapGet("/track/{id}", (Music m, string id) => Guard(async () =>
+{
+    if (!Ids.Video(id)) return Bad("invalid id");
+    return Results.Json(await m.TrackInfo(id), TubeJson.Default.TrackInfo);
+}));
+
+api.MapGet("/lyrics/{id}", (Music m, string id) => Guard(async () =>
+{
+    if (!Ids.Video(id)) return Bad("invalid id");
+    var l = await m.Lyrics(id);
+    return l is null
+        ? Results.Json(new ErrorResponse("no lyrics"), TubeJson.Default.ErrorResponse, statusCode: 404)
+        : Results.Json(l, TubeJson.Default.Lyrics);
+}));
+
 api.MapGet("/radio", (Music m, string? id, string? list, string? cont) => Guard(async () =>
 {
     if (id is null && list is null) return Bad("id or list is required");

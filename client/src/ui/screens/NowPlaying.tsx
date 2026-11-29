@@ -1,13 +1,14 @@
 import { useState } from 'preact/hooks'
-import type { Collection } from '../../api'
+import type { ArtistPage, Collection, Lyrics } from '../../api'
 import { artistNames } from '../../player'
 import { useApp, ScreenFrame } from '../app'
-import { Art, Button, EmptyState, ErrorText, Icon, Loader, TrackList, useAsync } from '../components'
+import { Art, Button, EmptyState, ErrorText, Icon, Loader, TabButton, Tabs, Tile, TrackList, useAsync } from '../components'
+import { albumsShelf } from '../artistTabs'
 import { Ctl, PlayButton, SeekBar, usePlayerState } from '../PlayerBar'
 import { useAccount, useRating } from '../../account'
 import { DISLIKE_ICON, LIKE_ICON, LIKED_ICON, openPlaylistPicker, openTrackMenu, useRate } from '../overlays'
 
-type Tab = 'next' | 'album'
+type Tab = 'next' | 'lyrics' | 'album' | 'artist'
 
 export function NowPlaying(props: { active: boolean }) {
   const { api, player, nav } = useApp()
@@ -17,6 +18,7 @@ export function NowPlaying(props: { active: boolean }) {
   const signedIn = useAccount().state === 'signedIn'
   const rating = useRating(signedIn && t ? t.id : undefined, (id) => api.likeStatus(id).then((r) => r.rating))
   const doRate = useRate()
+  const info = useAsync(() => (t ? api.trackInfo(t.id) : Promise.resolve(null)), [t ? t.id : ''])
 
   if (!t) {
     return (
@@ -30,9 +32,16 @@ export function NowPlaying(props: { active: boolean }) {
     )
   }
 
-  const artist = t.artists.length && t.artists[0].id ? t.artists[0] : null
-  const albumId = t.album && t.album.id ? t.album.id : ''
-  const shown: Tab = tab === 'album' && albumId ? 'album' : 'next'
+  const ti = info.data || null
+  const artist = t.artists.length && t.artists[0].id ? t.artists[0] : ti && ti.artist && ti.artist.id ? ti.artist : null
+  const albumId = t.album && t.album.id ? t.album.id : ti && ti.album && ti.album.id ? ti.album.id : ''
+  const albumName = t.album && t.album.id ? t.album.name : ti && ti.album ? ti.album.name : ''
+  const hasLyrics = !!(ti && ti.lyrics)
+  const avail: Tab[] = ['next']
+  if (hasLyrics) avail.push('lyrics')
+  if (albumId) avail.push('album')
+  if (artist) avail.push('artist')
+  const shown: Tab = avail.indexOf(tab) >= 0 ? tab : 'next'
   const repeatTitle = s.repeat === 'one' ? 'Repeat: this song' : s.repeat === 'off' ? 'Repeat: off' : 'Repeat: all'
 
   return (
@@ -46,7 +55,7 @@ export function NowPlaying(props: { active: boolean }) {
               ? <a class="link" data-f="" tabIndex={-1} onClick={() => nav.push({ name: 'artist', id: artist.id })}>{artistNames(t)}</a>
               : artistNames(t)}
             {albumId
-              ? <> · <a class="link" data-f="" tabIndex={-1} onClick={() => nav.push({ name: 'album', id: albumId })}>{t.album!.name}</a></>
+              ? <> · <a class="link" data-f="" tabIndex={-1} onClick={() => nav.push({ name: 'album', id: albumId })}>{albumName}</a></>
               : null}
           </div>
           {s.error ? <div class="now-error"><ErrorText text={s.error} /></div> : null}
@@ -69,12 +78,18 @@ export function NowPlaying(props: { active: boolean }) {
         </div>
       </div>
       <section class="now-queue glass">
-        <div class="tabs" role="tablist">
+        <Tabs>
           <TabButton label="Up next" on={shown === 'next'} onClick={() => setTab('next')} />
+          {hasLyrics ? <TabButton label="Lyrics" on={shown === 'lyrics'} onClick={() => setTab('lyrics')} /> : null}
           {albumId ? <TabButton label="Album" on={shown === 'album'} onClick={() => setTab('album')} /> : null}
-        </div>
+          {artist ? <TabButton label="Artist" on={shown === 'artist'} onClick={() => setTab('artist')} /> : null}
+        </Tabs>
         <div class="now-queue-list" data-vscroll="">
-          {shown === 'album'
+          {shown === 'lyrics'
+            ? <LyricsTab key={t.id} id={t.id} />
+            : shown === 'artist' && artist
+              ? <ArtistAlbumsTab key={artist.id} id={artist.id} />
+              : shown === 'album'
             ? <AlbumTab key={albumId} id={albumId} currentId={t.id} currentTitle={t.title} />
             : s.tracks.length > s.index + 1
               ? <TrackList tracks={s.tracks.slice(s.index + 1)} showArt onPlay={(i) => player.jump(s.index + 1 + i)} />
@@ -85,19 +100,50 @@ export function NowPlaying(props: { active: boolean }) {
   )
 }
 
-function TabButton(props: { label: string; on: boolean; onClick(): void }) {
+/** Up/Down scroll the lyrics while there is more to see (the remote has no wheel); at the ends the key moves focus as usual. */
+function scrollLyrics(e: KeyboardEvent) {
+  if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return
+  const box = (e.currentTarget as HTMLElement).closest('[data-vscroll]') as HTMLElement | null
+  if (!box) return
+  const dir = e.key === 'ArrowDown' ? 1 : -1
+  const atEnd = dir > 0 ? box.scrollTop + box.clientHeight >= box.scrollHeight - 2 : box.scrollTop <= 0
+  if (atEnd) return
+  e.preventDefault()
+  e.stopPropagation()
+  box.scrollTop += dir * box.clientHeight * 0.8
+}
+
+/** The lyrics of the playing song: a focusable block, so Up/Down on the remote scroll it. */
+function LyricsTab(props: { id: string }) {
+  const { api } = useApp()
+  const state = useAsync<Lyrics | null>(() => api.lyrics(props.id), [props.id])
   return (
-    <button
-      type="button"
-      class={'chip tab' + (props.on ? ' is-current' : '')}
-      data-f=""
-      tabIndex={-1}
-      role="tab"
-      aria-selected={props.on}
-      onClick={props.onClick}
-    >
-      {props.label}
-    </button>
+    <Loader state={state}>
+      {(l) => l && l.text
+        ? (
+          <div class="lyrics" data-f="" data-f-first="" tabIndex={-1} onKeyDown={scrollLyrics}>
+            <div class="lyrics-text">{l.text}</div>
+            {l.source ? <div class="lyrics-source">{l.source}</div> : null}
+          </div>
+        )
+        : <EmptyState icon="music" title="No lyrics for this song" class="empty-compact" />}
+    </Loader>
+  )
+}
+
+/** The albums of the playing song's artist; tapping one opens it. */
+function ArtistAlbumsTab(props: { id: string }) {
+  const { api } = useApp()
+  const state = useAsync<ArtistPage>(() => api.artist(props.id), [props.id])
+  return (
+    <Loader state={state}>
+      {(a) => {
+        const sh = albumsShelf(a.shelves)
+        return sh && sh.items.length
+          ? <div class="shelf-grid shelf-grid-compact">{sh.items.map((c, i) => <Tile key={c.kind + c.id + i} card={c} />)}</div>
+          : <EmptyState icon="music" title="No albums for this artist" class="empty-compact" />
+      }}
+    </Loader>
   )
 }
 

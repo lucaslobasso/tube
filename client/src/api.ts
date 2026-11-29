@@ -1,5 +1,7 @@
 import { artPx, isLow } from './low'
 import { rlog } from './ui/transit/src/shell/remote-log'
+import { deviceKey } from './ui/transit/src/shell/shell'
+import { authCredentials, authHeaders, notifyUnauthorized, withMediaToken } from './ui/transit/src/auth/auth'
 // Talks to the Tube server. Types mirror server/Tube.Server/Models.cs.
 
 export interface Ref {
@@ -105,6 +107,16 @@ export function isTubeServer(name: string): boolean {
   return name === 'tube' || name === 'station' || name === 'tunebox'
 }
 
+// ---- PIN gate (transit-ui 0.5.0) ---------------------------------------------------------
+// The installed TV app sends its device key as a header (credentials omitted: file:// origin); the Windows
+// app's host adds the header itself; browsers use the session cookie. <audio> and <img> cannot send headers,
+// so on the TV (device key present) media URLs carry a short-lived ?tt= token kept fresh by Main.
+let mediaToken: string | null = null
+export function setMediaToken(token: string | null): void {
+  mediaToken = token
+}
+const media = (url: string): string => withMediaToken(url, deviceKey() ? mediaToken : null)
+
 /** Called when a server answer says the account's sign-in expired (X-Tube-Account: expired). */
 let onExpired: () => void = () => undefined
 export function setExpiredHandler(fn: () => void): void {
@@ -165,6 +177,17 @@ export interface AccountStatus {
   loginAvailable: boolean
 }
 
+/** Adds the device key header and the credentials mode the gate needs to a fetch. */
+function withAuth(init: RequestInit | undefined): RequestInit {
+  const key = deviceKey()
+  const headers: { [name: string]: string } = {}
+  const given = init && init.headers ? (init.headers as { [name: string]: string }) : {}
+  for (const k in given) headers[k] = given[k]
+  const extra = authHeaders(key)
+  for (const k in extra) headers[k] = extra[k]
+  return { ...(init || {}), headers, credentials: authCredentials(key) }
+}
+
 export class Api {
   constructor(public readonly base: string) {}
 
@@ -178,14 +201,18 @@ export class Api {
   }
 
   private send<T>(path: string, init: RequestInit | undefined): Promise<T> {
-    return fetch(this.base + '/api' + path, init).then((res) => {
+    return fetch(this.base + '/api' + path, withAuth(init)).then((res) => {
       setReachable(true)
       if (res.headers.get('X-Tube-Account') === 'expired') onExpired()
       if (res.status === 204) return undefined as unknown as T
       if (res.ok) return res.json() as Promise<T>
       rlog('api', res.status + ' ' + path.split('?')[0], 'warn')
       return res.json().then(
-        (body: { error?: string }) => { throw new Error(body && body.error ? body.error : 'Server error ' + res.status) },
+        (body: { error?: string }) => {
+          // The PIN gate's 401 ("Sign in to Tube"); Tube's own 401 is the Google account, not the gate.
+          if (res.status === 401 && body && typeof body.error === 'string' && body.error.indexOf('Sign in to ') === 0) notifyUnauthorized()
+          throw new Error(body && body.error ? body.error : 'Server error ' + res.status)
+        },
         () => { throw new Error('Server error ' + res.status) },
       )
     }, () => {
@@ -224,17 +251,17 @@ export class Api {
   }
 
   streamUrl(id: string): string {
-    return this.base + '/api/stream/' + encodeURIComponent(id) + (isLow() ? '?q=low' : '')
+    return media(this.base + '/api/stream/' + encodeURIComponent(id) + (isLow() ? '?q=low' : ''))
   }
 
   /** Album art at `px`, through the server (cached there, and reliable on a TV). */
   img(url: string, px: number): string {
-    return url ? this.base + '/api/img?u=' + encodeURIComponent(thumb(url, artPx(px))) : ''
+    return url ? media(this.base + '/api/img?u=' + encodeURIComponent(thumb(url, artPx(px)))) : ''
   }
 
   /** Asks the server to resolve a track ahead of time; fire and forget. */
   prepare(id: string): void {
-    fetch(this.base + '/api/prepare/' + encodeURIComponent(id) + (isLow() ? '?q=low' : '')).then(
+    fetch(this.base + '/api/prepare/' + encodeURIComponent(id) + (isLow() ? '?q=low' : ''), withAuth(undefined)).then(
       (res) => { if (!res.ok) rlog('api', 'prepare ' + id + ' failed: ' + res.status, 'warn') },
       () => rlog('api', 'prepare ' + id + ': server not reachable', 'warn'),
     )

@@ -43,6 +43,8 @@ services:
         condition: service_healthy
     volumes:
       - ${TUBE_DATA_DIR:-./data}:/data
+      # PIN gate users (shared by all transit apps); users.json lives here.
+      - ${TRANSIT_DIR:-./transit}:/transit
     environment:
       # Two-letter region for home and charts (e.g. AR). Empty: YouTube decides from the IP.
       TUBE_REGION: ${TUBE_REGION:-}
@@ -51,3 +53,6 @@ services:
       TUBE_RESOLVER_TOKEN: ${YTR_TOKEN:-}
       TUBE_GOOGLE_CLIENT_ID: ${TUBE_GOOGLE_CLIENT_ID:-}
       TUBE_GOOGLE_CLIENT_SECRET: ${TUBE_GOOGLE_CLIENT_SECRET:-}
+      # PIN gate: empty TRANSIT_SECRET = off. Same secret / device key in every transit app.
+      TRANSIT_SECRET: ${TRANSIT_SECRET:-}
+      TRANSIT_DEVICE_KEY: ${TRANSIT_DEVICE_KEY:-}

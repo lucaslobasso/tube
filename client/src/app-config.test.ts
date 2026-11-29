@@ -12,11 +12,11 @@ describe('app-config', () => {
     expect(config.tokenHeader).toBeNull()
     expect(config.wgtName).toBe('Tube.wgt')
   })
-  it('the vendored loader is shell 1 and derives the default db and state names', () => {
+  it('the vendored loader is shell 2 and derives the default db and state names', () => {
     const mod: { exports: { SHELL_VERSION: number; appConfig(c: unknown): unknown } | null } = { exports: null }
     new Function('module', text)(mod)
     const core = mod.exports!
-    expect(core.SHELL_VERSION).toBe(1)
+    expect(core.SHELL_VERSION).toBe(2)
     expect(core.appConfig(config)).toEqual({ id: 'tube', dbName: 'tube-ui', stateKey: 'tube.shell' })
   })
 })

@@ -1,4 +1,4 @@
-import { useState } from 'preact/hooks'
+import { useMemo, useState } from 'preact/hooks'
 import { Api, normalizeServer } from '../../api'
 import { setLow, useLow } from '../../low'
 import { isTizen, isWindowsApp } from '../../platform'
@@ -7,6 +7,9 @@ import { accountLabel, setAccountFromInfo, useAccount } from '../../account'
 import { useApp, ScreenFrame } from '../app'
 import { AccountSignIn } from '../SignIn'
 import { TvAppPanel } from '../update'
+import { AccountPanel, UsersPanel } from '../auth'
+import { createAuthClient } from '../transit/src/auth/auth'
+import { deviceKey } from '../transit/src/shell/shell'
 import { Button, ErrorText, Icon, Loader, TextField, useAsync } from '../components'
 
 export function Settings(props: { active: boolean }) {
@@ -17,6 +20,7 @@ export function Settings(props: { active: boolean }) {
   const [status, setStatus] = useState('')
   const [failed, setFailed] = useState(false)
   const low = useLow()
+  const auth = useMemo(() => createAuthClient(server, deviceKey()), [server])
 
   const save = () => {
     const url = normalizeServer(text)
@@ -51,6 +55,9 @@ export function Settings(props: { active: boolean }) {
           </div>
           <AccountSignIn />
         </section>
+        {/* PIN gate (transit-ui): who is signed in to the app, and the users shared by all transit apps. */}
+        <AccountPanel client={auth} />
+        <UsersPanel client={auth} />
         <section class="panel">
           <h2 class="panel-title"><Icon name="server" />Server</h2>
           <Loader state={info}>

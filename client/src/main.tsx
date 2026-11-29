@@ -10,6 +10,7 @@ import './ui/transit/src/tokens.css'
 import './ui/transit/src/accent.css'
 import './ui/transit/src/base.css'
 import './ui/transit/src/nav.css'
+import './ui/transit/src/auth/auth.css'
 import './ui/styles.css'
 
 // Errors from the very start; sent once the server is known (TV only, or ?debugLog=1).

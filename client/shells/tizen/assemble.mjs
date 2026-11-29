@@ -20,6 +20,8 @@ const tvDir = join(root, 'dist-tizen', 'tv')
 // The oldest shell (boot.js SHELL_VERSION) this UI runs on. Raise it to SHELL_VERSION only when
 // the UI starts to need something a new shell brings (a loader API, a config.xml privilege):
 // older installs are then told to reinstall instead of being offered the update.
+// PIN gate (transit-ui 0.5.0): raise to 2 once every TV has the new .wgt (device key, SHELL_VERSION 2),
+// so an old install is told "A new TV app is needed" instead of failing on 401s.
 const SHELL_MIN = 1
 
 // ---- Pattern lists: extend here ---------------------------------------------------------

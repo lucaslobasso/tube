@@ -17,6 +17,9 @@ public sealed class Settings
     /// <summary>Low consumption mode: lower audio quality, smaller artwork, no preloading, less memory while hidden. Toggled from the tray, Settings or this file (watched).</summary>
     public bool LowConsumption { get; set; }
 
+    /// <summary>PIN gate (transit-ui 0.5.0): the server's TRANSIT_DEVICE_KEY. Sent as X-Transit-Device to the server origin only, so this app skips the PIN. Empty: no header (the page shows the PIN gate when the server has one).</summary>
+    public string DeviceKey { get; set; } = "";
+
     public static string Dir => AppContext.BaseDirectory;
 
     public static string FilePath => Path.Combine(Dir, "tube.json");

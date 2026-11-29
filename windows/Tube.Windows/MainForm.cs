@@ -147,6 +147,14 @@ public sealed class MainForm : Form
         core.Settings.IsStatusBarEnabled = false;
         core.Settings.AreDefaultContextMenusEnabled = false;
         core.Settings.IsZoomControlEnabled = true;
+        // PIN gate: this app is a trusted device, so every request to the server origin (fetch, media, images,
+        // all source kinds) carries the device key from tube.json. Never sent anywhere else.
+        if (settings.DeviceKey.Length > 0)
+        {
+            var key = settings.DeviceKey;
+            core.AddWebResourceRequestedFilter(server.Url + "/*", CoreWebView2WebResourceContext.All, CoreWebView2WebResourceRequestSourceKinds.All);
+            core.WebResourceRequested += (_, e) => e.Request.Headers.SetHeader("X-Transit-Device", key);
+        }
         core.WebMessageReceived += OnMessage;
         core.NewWindowRequested += (_, e) => e.Handled = true;
         core.NavigationCompleted += (_, _) => { SendLow(); ApplyMemoryTarget(); };

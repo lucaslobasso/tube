@@ -27,7 +27,9 @@ import { LibraryScreen } from './screens/Library'
 import { SheetHost, ToastHost, closeSheet, showToast, useSheetOpen } from './overlays'
 import { UpdateHost } from './update'
 import { configureRemoteLog } from './transit/src/shell/remote-log'
-import { markReady } from './transit/src/shell/shell'
+import { deviceKey, markReady } from './transit/src/shell/shell'
+import { AuthGate } from './transit/src/auth/gate'
+import { MediaTokenHold } from './auth'
 import { WindowControls } from './transit/src/WindowControls'
 import { Home } from './screens/Home'
 import { NowPlaying } from './screens/NowPlaying'
@@ -469,5 +471,13 @@ export function App() {
   // Windows app: the frameless window's caption (transit WindowControls).
   const caption = <WindowControls webview={webviewBridge} />
   if (!server) return <><Connect initial={loadServer() || ''} onDone={setServer} />{caption}</>
-  return <><Main key={server} server={server} setServer={setServer} />{caption}</>
+  // PIN gate: the web asks for a PIN, the installed TV and Windows apps pass with their device key.
+  return (
+    <>
+      <AuthGate key={server} base={server} deviceKey={deviceKey()} appName="Tube" glyph="brand-tube">
+        <MediaTokenHold server={server}><Main server={server} setServer={setServer} /></MediaTokenHold>
+      </AuthGate>
+      {caption}
+    </>
+  )
 }

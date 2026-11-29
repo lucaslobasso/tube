@@ -90,6 +90,7 @@ Windows app, `tube.json` next to `Tube.exe` (comments allowed):
 |---|---|---|
 | `server` | `""` | Address of the Tube server (the Docker container), e.g. `"http://192.168.1.20:7336"`. Empty: `http://localhost:7336`. |
 | `closeToTray` | `false` | Closing the window keeps the music playing in the tray. |
+| `deviceKey` | `""` | PIN gate: the server's `TRANSIT_DEVICE_KEY`. The app sends it as `X-Transit-Device` to the server only, so it skips the PIN. `install.ps1 -DeviceKey <key>` writes it (or reads `TRANSIT_DEVICE_KEY` from `personal-arr\.env` when the file has none; never printed). |
 | `lowConsumption` | `false` | Low consumption mode (see below). The file is watched: editing it switches the mode live. The tray menu and the Settings screen write it too (a text edit, comments are kept). |
 
 **Low consumption** (Settings screen, tray menu in the Windows app, or `lowConsumption` in `tube.json`): for gaming while music plays. Audio comes from the smallest AAC stream (itag 139, about 48 kbps, `q=low` on `/api/stream` and `/api/prepare`; the yt-resolver sidecar needs `kind=audio&q=low` support), artwork is requested at half size, the next track is not preloaded, and screens you left are unmounted. In the Windows app, WebView2 is also asked to trim memory while the window is minimized or hidden (never suspended, so the music keeps playing). It applies from the next track; the current one is never interrupted. The web setting is stored per browser (`tube:low`); in the Windows app `tube.json` wins.
@@ -126,7 +127,12 @@ Signed in: Home shows only your data (liked songs, your playlists, the artists o
 
 If you revoke access in your Google account, Settings says "Sign-in expired": sign in again there.
 
-Security: anyone who can reach the server can use the account (browse the library, like, add to playlists). Keep it on your LAN. Requests that change the account need a JSON body and come only from the server's own page, the TV app or a local dev server.
+### PIN lock (shared transit users)
+
+Optional, shared with Terminal, Line and Route (transit-ui 0.5.0, `docs/integration.md` section 12). Off until the server has `TRANSIT_SECRET`, and not required while there is no user. Then every browser must sign in with a per-user 4-8 digit PIN (users live in one `users.json` on the `/transit` volume, `TRANSIT_DIR` in `docker/compose.yaml`, the same file for every app). Add the first user with `printf '1234
+' | docker exec -i tube /app/tube-server --transit-set-pin <name>` or from Settings > Users; Settings > Account signs out. The installed TV app (`TRANSIT_DEVICE_KEY=<key> npm run wgt` in `client/`, then reinstall the `.wgt` once) and the Windows app (`deviceKey` in `tube.json`) skip the PIN with the device key. TV images and audio use a 12 h `?tt=` media token instead of a header. Always open: `/tv/` (TV update bundle), `/api/log`, the static page, `/api/auth/{state,users,login}`. Google sign-in needs no public callback (the server polls Google), so nothing else is open.
+
+Security: anyone who can reach the server (and gets past the PIN lock, if on) can use the account (browse the library, like, add to playlists). Keep it on your LAN. Requests that change the account need a JSON body and come only from the server's own page, the TV app or a local dev server.
 
 ### Formerly Station (and Tunebox)
 

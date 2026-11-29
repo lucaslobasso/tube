@@ -13,10 +13,17 @@
   pwsh windows/publish.ps1; pwsh windows/install.ps1
   pwsh windows/install.ps1 -DesktopShortcut
   pwsh windows/install.ps1 -Uninstall
+
+  PIN gate: the app skips the PIN with the server's device key ("deviceKey" in tube.json, sent as X-Transit-Device to
+  the server only). Pass -DeviceKey <key>, or leave it out: the key is read from TRANSIT_DEVICE_KEY in
+  personal-arr\.env (or the environment variable TRANSIT_DEVICE_KEY) and written only when tube.json has none.
+  The key is never printed.
 #>
 param(
   [switch]$DesktopShortcut,
   [switch]$Uninstall,
+  # PIN gate device key (the servers' TRANSIT_DEVICE_KEY). Default: read from personal-arr\.env, only when tube.json has none.
+  [string]$DeviceKey,
   # Testing only: put the Start menu / desktop shortcuts under this folder instead of the real ones.
   [string]$ShortcutRoot
 )
@@ -88,6 +95,30 @@ Remove-Item -Recurse -Force (Join-Path $dest 'server'), (Join-Path $dest 'web') 
 Remove-Item -Force (Join-Path $dest 'yt-dlp.exe'), (Join-Path $dest 'deno.exe') -ErrorAction SilentlyContinue
 Copy-Item -Recurse -Force (Join-Path $src '*') $dest
 if ($saved) { Set-Content -NoNewline -Path $keep -Value $saved }
+
+# PIN gate device key: a text edit, so the other keys and the comments of tube.json stay as they are.
+function Set-DeviceKey([string]$path, [string]$key) {
+  $text = if (Test-Path $path) { Get-Content -Raw $path } else { "{`n}`n" }
+  $esc = $key.Replace('\', '\').Replace('"', '\"')
+  $line = '"deviceKey": "' + $esc + '"'
+  $existing = '"deviceKey"\s*:\s*"(?:[^"\\]|\\.)*"'
+  if ($text -match $existing) { $text = [regex]::Replace($text, $existing, [System.Text.RegularExpressions.MatchEvaluator]{ param($m) $line }) }
+  elseif ($text -match '(?m)^\s*\{') { $text = ([regex]'(?m)^([ \t]*\{)').Replace($text, [System.Text.RegularExpressions.MatchEvaluator]{ param($m) $m.Groups[1].Value + "`n  " + $line + "," }, 1) }
+  else { $text = "{`n  " + $line + "`n}`n" }
+  Set-Content -NoNewline -Path $path -Value $text
+}
+$hasKey = (Test-Path $keep) -and ((Get-Content -Raw $keep) -match '"deviceKey"\s*:\s*"[^"]+"')
+$newKey = $DeviceKey
+if (-not $newKey -and -not $hasKey) {
+  $newKey = $env:TRANSIT_DEVICE_KEY
+  $envFile = Join-Path $env:USERPROFILE 'Documents\GitHub\personal-arr\.env'
+  if (-not $newKey -and (Test-Path $envFile)) {
+    $line = Get-Content $envFile | Where-Object { $_ -match '^\s*TRANSIT_DEVICE_KEY\s*=' } | Select-Object -First 1
+    if ($line) { $newKey = ($line -replace '^\s*TRANSIT_DEVICE_KEY\s*=\s*', '').Trim().Trim('"').Trim("'") }
+  }
+}
+if ($newKey) { Set-DeviceKey $keep $newKey; Write-Host 'Device key written to tube.json (PIN gate: this app skips the PIN).' }
+elseif (-not $hasKey) { Write-Host 'No device key (PIN gate): pass -DeviceKey or set TRANSIT_DEVICE_KEY in personal-arr\.env. Without it the app shows the PIN screen if the server has a gate.' }
 
 $shell = New-Object -ComObject WScript.Shell
 foreach ($lnk in @($startLnk) + $(if ($DesktopShortcut) { @($deskLnk) } else { @() })) {

@@ -1,7 +1,11 @@
 using System.Net;
 using System.Text.RegularExpressions;
 using Microsoft.Extensions.FileProviders;
+using Transit;
 using Tube.Server;
+
+// The PIN gate's CLI (--transit-set-pin ...) runs before anything else and exits.
+if (TransitAuth.RunCli(args)) return;
 
 var builder = WebApplication.CreateSlimBuilder(args);
 var opts = Options.From(builder.Configuration);
@@ -12,6 +16,8 @@ builder.WebHost.UseUrls($"http://*:{opts.Port}");
 builder.Logging.SetMinimumLevel(LogLevel.Warning);
 builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.TypeInfoResolverChain.Insert(0, TubeJson.Default));
 builder.Services.AddCors();
+// PIN gate (transit-ui 0.5.0): off until TRANSIT_SECRET is set, and not required while there is no user.
+builder.Services.AddTransitAuth(o => o.AppName = "Tube");
 builder.Services.AddSingleton(_ => new RemoteLog());
 builder.Services.AddSingleton(opts);
 builder.Services.AddSingleton(_ => new Music(
@@ -41,8 +47,14 @@ else Console.WriteLine($"  WARNING: {Resolver.NotConfigured}. Browsing works, pl
 
 // The TV app runs from file:// and the Windows app from a local origin, so any origin may call.
 // POSTs (account changes) are also checked by Post.Refused below.
-app.UseCors(p => p.AllowAnyOrigin().WithMethods("GET", "HEAD", "POST", "OPTIONS").WithHeaders("Range", "Content-Type")
+app.UseCors(p => p.AllowAnyOrigin().WithMethods("GET", "HEAD", "POST", "OPTIONS").WithTransitHeaders()
     .WithExposedHeaders("Content-Range", "Content-Length", "Accept-Ranges", "X-Tube-Account"));
+
+// The gate protects /api. Open (TransitAuth defaults, kept as is): /tv (the TV update bundle, no secrets),
+// /api/log (TV diagnostics, rate limited, tt= and the device key are redacted client-side), /healthz and the
+// sign-in calls /api/auth/{state,users,login}. Google's device flow needs no public callback: the server polls
+// Google itself, so nothing else has to stay open. /api/stream and /api/img accept ?tt= (media token) for the TV.
+app.UseTransitAuth();
 
 // Every API answer says when the account's sign-in expired, so the client can tell the user once.
 app.Use(async (ctx, next) =>
@@ -74,6 +86,7 @@ if (webFound)
 var api = app.MapGroup("/api");
 // TV diagnostics from the Samsung app (RemoteLog.cs); open on the LAN like the rest of the API.
 api.MapRemoteLog();
+app.MapTransitAuth();
 
 static IResult Bad(string why) => Results.Json(new ErrorResponse(why), TubeJson.Default.ErrorResponse, statusCode: 400);
 static IResult NoResolver() => Results.Json(new ErrorResponse(Resolver.NotConfigured), TubeJson.Default.ErrorResponse, statusCode: 503);

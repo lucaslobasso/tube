@@ -12,7 +12,7 @@ const distDir = join(root, 'dist-tizen')
 const appDir = join(distDir, 'app')
 const pkgDir = join(distDir, 'pkg')
 const wgtPath = join(distDir, 'Tube.wgt')
-const APP_ID = 'TubeTv1.Tube'
+const APP_ID = 'TubeTv0001.Tube'
 const isWin = process.platform === 'win32'
 
 function die(msg) {

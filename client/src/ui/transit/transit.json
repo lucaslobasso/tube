@@ -47,7 +47,7 @@
     "client/src/ui/transit/src/tokens.css": "5209d2dfc023f80d4cfc4974ade26de1d29aab555ea76ee551f1e436b75a6e96",
     "client/src/ui/transit/src/window-chrome.ts": "c9341c96eb64d830ffc2f88f0fb16042a377db56da221759f8ae168d29faba68",
     "client/src/ui/transit/verify.mjs": "34fcedcda25d46d2484439b443e3faa13ed0210192f787c9832f4e89d0d03c9f",
-    "server/Tube.Server/Transit/TransitAuth.cs": "976f472e7bb5428f0c17a20a202a8a96bd5100093362e8a672908072f623da73",
+    "server/Tube.Server/Transit/TransitAuth.cs": "0e8ed6259ed175726fc0dd1e807fb41ab840c642b8481fa07ec072908e6c4573",
     "windows/Tube.Windows/tray-16.png": "3c57a710a777f193f60f89b4561af20ed5680e0634cdc10eb297f9885c6f2103",
     "windows/Tube.Windows/tray-20.png": "af5bd5332100b0cd96b5507227a3ad482baa87c6200ca9d28f95753b92d37f55",
     "windows/Tube.Windows/tray-24.png": "585644d61442c63f1789d8959aa45ea6416f85341f05bae94312d343213e2569",

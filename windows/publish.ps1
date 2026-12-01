@@ -3,12 +3,9 @@
   Builds the Windows bundle: dist-windows\Tube\ and dist-windows\Tube-<version>-win-x64.zip.
 
 .DESCRIPTION
-  Layout of the bundle:
+  Builds the Windows app only (a thin client of the Tube server in Docker):
     Tube.exe            the app (needs the .NET 11 Desktop Runtime and WebView2, both standard on Windows 11)
     tube.json           settings (created with defaults if missing)
-    server\tube-server.exe  the Tube server (Native AOT, no runtime needed)
-    web\                   the web client the server serves
-  yt-dlp is not bundled: install it (winget install yt-dlp.yt-dlp) or drop yt-dlp.exe next to Tube.exe.
 
 .EXAMPLE
   pwsh windows/publish.ps1

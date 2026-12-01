@@ -38,6 +38,6 @@ public sealed class ServerClient
         if (await Answers(Url, settings.DeviceKey)) return null;
         return $"No Tube server answers at {Url}.\n\n"
             + "The server runs only as the Docker container: start Docker Desktop and the tube container "
-            + "(docker compose up -d in the personal-arr repo), or set \"server\" in tube.json to its address. Then press Retry.";
+            + "(docker compose up -d), or set \"server\" in tube.json to its address. Then press Retry.";
     }
 }

@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-Tube is a lightweight YouTube Music player: a .NET server does all YouTube work, and one Preact web client runs in the Windows app (WebView2), on Samsung Tizen 5.0/5.5 TVs, and in browsers. See README.md for the user view. Status: v0.1.0. The Windows app and the web client were run end to end on this PC; the TV build was only run in a desktop browser, never on a real TV. Formerly Station (until 0.1.0) and Tunebox; the deprecated shims are listed in README "Formerly Station (and Tunebox)".
+Tube is a lightweight YouTube Music player: a .NET server does all YouTube work, and one Preact web client runs in the Windows app (WebView2), on Samsung Tizen 5.0/5.5 TVs, and in browsers. See README.md for the user view. The TV build has only been run in a desktop browser so far. Formerly Station (until 0.1.0) and Tunebox; the deprecated migration shims are listed in README "Update".
 
 ## Layout
 
@@ -16,7 +16,7 @@ Tube is a lightweight YouTube Music player: a .NET server does all YouTube work,
 - Tube's own 401 (Google account, `AccountException`: "expired" / "anonymous") is not the gate's: the client only calls `notifyUnauthorized()` for the gate's "Sign in to ..." body.
 - Client: `App` wraps `Main` in `AuthGate` (appName Tube) and `MediaTokenHold` (`ui/auth.tsx`). `api.ts` adds `authHeaders` / `authCredentials` to every fetch; with a device key (TV) `streamUrl` / `img` get `?tt=` from `setMediaToken` (kept by `keepMediaToken`, the app waits for the first token). Settings has `AccountPanel` + `UsersPanel` (`createAuthUi` in `ui/auth.tsx`). Any new media URL (`<audio>`, `<img>`, CSS background) must go through `Api` so it gets the token.
 - TV: `.wgt` built with `TRANSIT_DEVICE_KEY=<key> npm run wgt`; `SHELL_VERSION` is 2. `SHELL_MIN` in `assemble.mjs` stays 1: raise it to 2 once all TVs have the new .wgt (until then an old TV fails on 401 once the gate is on).
-- Windows: `tube.json` `deviceKey`; `MainForm.Start` injects `X-Transit-Device` for `server.Url/*` (all resource and source kinds) via `WebResourceRequested`; `ServerClient.Ensure` sends it too and counts a 401 as "a server answers". `install.ps1 -DeviceKey` or `TRANSIT_DEVICE_KEY` from `personal-arr\.env`, written as a text edit, never printed.
+- Windows: `tube.json` `deviceKey`; `MainForm.Start` injects `X-Transit-Device` for `server.Url/*` (all resource and source kinds) via `WebResourceRequested`; `ServerClient.Ensure` sends it too and counts a 401 as "a server answers". `install.ps1 -DeviceKey` or the `TRANSIT_DEVICE_KEY` environment variable (the script also looks for a `.env` in a sibling deployment repo), written as a text edit, never printed.
 
 ## Frameless window (Windows app)
 
@@ -24,10 +24,10 @@ The window has no native title bar (transit-ui 0.3.3, docs/integration.md sectio
 
 ## Commands
 
-- Server (in `server/`): `dotnet test`; `dotnet run --project Tube.Server` (env `TUBE_WEB=../client/dist`, `TUBE_RESOLVER_URL`; audio needs a yt-resolver: `docker compose -f docker/compose.yaml up yt-resolver` with its port published, or point at the one in personal-arr).
+- Server (in `server/`): `dotnet test`; `dotnet run --project Tube.Server` (env `TUBE_WEB=../client/dist`, `TUBE_RESOLVER_URL`; audio needs a yt-resolver: `docker compose -f docker/compose.yaml up yt-resolver` with its port published, or point at an existing yt-resolver).
 - Client (in `client/`): `npm run typecheck`, `npm test`, `npm run build`, `npm run build:tizen` (TV build + compatibility guard), `npm run package:tizen`.
 - Windows: `pwsh windows/publish.ps1` (the app only, into `dist-windows/`).
-- Docker: `docker compose -f docker/compose.yaml up -d --build` runs Tube plus the shared yt-resolver sidecar (built from `YT_RESOLVER_REPO`, default `../../yt-resolver` relative to `docker/`); Tube gets `TUBE_RESOLVER_URL=http://yt-resolver:7340`, so its image has no Python, yt-dlp or Deno. `RemoteResolver.cs` is the sidecar path (prepare = warm `/resolve`, stream = Range/HEAD passthrough to `/stream`); there is no in-process yt-dlp: with `TUBE_RESOLVER_URL` unset `/api/stream` and `/api/prepare` answer 503 `{"error":"yt-resolver is not configured (TUBE_RESOLVER_URL)"}` and `/api/info` has `extractor:false`. No app runs a Windows-side server; servers are Docker-only. Verified 2026-11-20 on Docker Desktop on the dev PC (Range 206 through the containers). CI (`.github/workflows/ci.yml`) builds the Tube image alone and smoke-tests it without the sidecar (no audio there).
+- Docker: `docker compose -f docker/compose.yaml up -d --build` runs Tube plus the shared yt-resolver sidecar (built from `YT_RESOLVER_REPO`, default `../../yt-resolver` relative to `docker/`); Tube gets `TUBE_RESOLVER_URL=http://yt-resolver:7340`, so its image has no Python, yt-dlp or Deno. `RemoteResolver.cs` is the sidecar path (prepare = warm `/resolve`, stream = Range/HEAD passthrough to `/stream`); there is no in-process yt-dlp: with `TUBE_RESOLVER_URL` unset `/api/stream` and `/api/prepare` answer 503 `{"error":"yt-resolver is not configured (TUBE_RESOLVER_URL)"}` and `/api/info` has `extractor:false`. No app runs a Windows-side server; servers are Docker-only. CI (`.github/workflows/ci.yml`) builds the Tube image alone and smoke-tests it without the sidecar (no audio there).
 - TV app: `npm run wgt` (in `client/`) builds the unsigned `dist-tizen/Tube.wgt` for Apps2Samsung. After client changes run typecheck, tests and `build:tizen`. After server changes run `dotnet test`.
 
 ## How YouTube is used (verified 2026-11-18)
@@ -42,7 +42,7 @@ The window has no native title bar (transit-ui 0.3.3, docs/integration.md sectio
 ## Account (optional, Google OAuth + YouTube Data API v3)
 
 - Replaced the cookies.txt account (2026-11-28): exported cookies rotate and die within weeks. `TUBE_COOKIES` / `TUBE_RESOLVER_ACCOUNT_TOKEN` are ignored (one startup line). OAuth on YouTube Music's internal API (ytmusicapi style) was rejected as unreliable; yt-dlp cannot use OAuth, so audio is always anonymous (no `X-Resolver-Account`).
-- Verified live 2026-11-29 in the personal-arr container: device sign-in, library (playlists, 278 liked songs, artists), Home, private playlist and LM, sign-in kept across a restart. Not yet tried live: like/dislike, add to playlist, create playlist. Tests use hand-written fixtures shaped like the documented responses.
+- Tests use hand-written fixtures shaped like the documented responses. Write calls (like/dislike, add to playlist, create playlist) have little live coverage.
 - `GoogleAuth.cs`: device flow (`oauth2.googleapis.com/device/code`, scope `youtube`, background poll handling `authorization_pending` / `slow_down` / `access_denied` / `expired_token`), refresh token + channel name in `<TUBE_DATA>/google.json` (atomic write), access token cached and refreshed under 60 s left (one shared refresh), `invalid_grant` = expired (file kept), logout revokes + deletes. Needs `TUBE_GOOGLE_CLIENT_ID` / `TUBE_GOOGLE_CLIENT_SECRET` (client type "TVs and Limited Input devices"; the Cloud app must be In production or tokens die after 7 days). Never log tokens, device codes or the secret.
 - `YouTubeData.cs` (`googleapis.com/youtube/v3`, Bearer): library = `playlists.list mine` + liked videos (`myRating=like`, `categoryId` 10 only) + artists = the channels of the liked songs, most liked first, Topic/VEVO names merged (`NormName`; subscriptions are not used: they mix in tech/gaming/gear channels); `albums` / `history` are always empty (not in the API). `LM`/`LL` = liked music; other playlists load anonymously first, then through the Data API when signed in (private playlists). Ratings `videos.getRating` / `videos.rate`, `playlistItems.insert`, `playlists.insert` (private). 401 → one forced refresh, then expired + `AccountException`; `quotaExceeded` → 503 without marking expired. Library lists cached ~60 s, cleared on writes.
 - Home: login not configured → anonymous Innertube home; configured but not signed in → `{"shelves":[]}` (the client shows a sign-in prompt); signed in → shelves Liked songs (`kind:"liked"`, `open:"LM"`), Your playlists, Artists (from liked songs). Never mix anonymous recommendations into a signed-in home (user's choice).
@@ -102,7 +102,7 @@ Same rules as the terminal project (ex reel); `shells/tizen/assemble.mjs` enforc
 ## Testing and honesty
 
 - Nothing has run on a real TV yet. Be defensive around `tizen.*` and `webapis.*` (try/catch, tolerate missing methods). Unverified on TV: playback of fragmented-MP4 AAC in the Tizen `<audio>` element, background playback, media key registration.
-- Do not claim TV behaviour works until it ran on one of the user's TVs (one Tizen 5.0, one 5.5).
+- Do not claim TV behaviour works until it ran on a real TV (ideally one Tizen 5.0 and one 5.5).
 
 ## Version
 

@@ -29,7 +29,7 @@ services:
 
   tube:
     # Built from this repo. To use the CI image instead: image: ghcr.io/lucaslobasso/tube:latest
-    # (the repo is private, so `docker login ghcr.io` first) and remove `build:`.
+    # and remove `build:`.
     build:
       context: ..
       dockerfile: docker/Dockerfile

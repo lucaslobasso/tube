@@ -729,7 +729,7 @@ public sealed class TransitAuth
     ///   --transit-set-pin &lt;name&gt; [--jellyfin-user &lt;user&gt;]   PIN from stdin (creates the user when new)
     ///   --transit-delete-user &lt;name&gt;
     ///   --transit-list-users
-    /// e.g. <c>printf '1234\n' | docker exec -i line /app/line-server --transit-set-pin kaiman</c>.
+    /// e.g. <c>printf '1234\n' | docker exec -i line /app/line-server --transit-set-pin alex</c>.
     /// Uses TRANSIT_USERS; needs no TRANSIT_SECRET. Errors set Environment.ExitCode = 1.
     /// </summary>
     public static bool RunCli(string[] args) => RunCli(args, Console.In, Console.Out, Console.Error, null);

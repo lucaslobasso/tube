@@ -30,11 +30,18 @@ public sealed class MainForm : Form
     int reloadTries;
     bool low;
     bool quitting;
+    readonly EventHandler displayChanged;
+    readonly RegisteredWaitHandle? showWait;
 
-    public MainForm(Settings settings, ServerClient server)
+    /// <param name="showSignal">Set by a second launch: bring this window back (see Program.Main).</param>
+    public MainForm(Settings settings, ServerClient server, EventWaitHandle? showSignal = null)
     {
         this.settings = settings;
         this.server = server;
+        displayChanged = (_, _) => { if (IsHandleCreated) BeginInvoke(EnsureOnScreen); };
+        Microsoft.Win32.SystemEvents.DisplaySettingsChanged += displayChanged;
+        if (showSignal is not null)
+            showWait = ThreadPool.RegisterWaitForSingleObject(showSignal, (_, _) => { if (IsHandleCreated) BeginInvoke(ShowFromTray); }, null, -1, false);
         chrome = new WindowChrome(this, () => web.CoreWebView2);
         Text = WindowTitle;
         BackColor = Bg;
@@ -200,9 +207,48 @@ public sealed class MainForm : Form
 
     void ShowFromTray()
     {
+        EnsureOnScreen(); // hidden or minimized windows are not moved when a display goes away
         Show();
-        if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal;
+        if (WindowState == FormWindowState.Minimized)
+        {
+            WindowState = FormWindowState.Normal;
+            EnsureOnScreen(); // RestoreBounds are only reliable before the restore
+        }
         Activate();
+    }
+
+    /// <summary>The top strip of the window (title bar area) must be reachable on some screen.</summary>
+    static bool OnScreen(Rectangle r)
+    {
+        var strip = new Rectangle(r.X, r.Y, r.Width, 48);
+        return Screen.AllScreens.Any(s => { var i = Rectangle.Intersect(s.WorkingArea, strip); return i.Width >= 120 && i.Height >= 24; });
+    }
+
+    /// <summary>A size of at most 90% of the area (never below the minimum), centred in it.</summary>
+    Rectangle CenterIn(Rectangle area, Size want)
+    {
+        var w = Math.Max(MinimumSize.Width, Math.Min(want.Width, area.Width * 9 / 10));
+        var h = Math.Max(MinimumSize.Height, Math.Min(want.Height, area.Height * 9 / 10));
+        return new Rectangle(area.X + (area.Width - w) / 2, area.Y + (area.Height - h) / 2, w, h);
+    }
+
+    /// <summary>
+    /// If the window would come back off every screen (its monitor was switched off while it was hidden,
+    /// minimized or maximized), move it to the screen under the cursor.
+    /// </summary>
+    void EnsureOnScreen()
+    {
+        var state = WindowState;
+        var b = state == FormWindowState.Normal ? Bounds : RestoreBounds;
+        if (OnScreen(b)) return;
+        var bounds = CenterIn(Screen.FromPoint(Cursor.Position).WorkingArea, b.Size);
+        if (state == FormWindowState.Maximized)
+        {
+            WindowState = FormWindowState.Normal;
+            Bounds = bounds;
+            WindowState = FormWindowState.Maximized; // maximizes on the monitor it was just moved to
+        }
+        else Bounds = bounds; // minimized: the caller restores it
     }
 
     void Quit()
@@ -240,6 +286,8 @@ public sealed class MainForm : Form
     {
         if (disposing)
         {
+            Microsoft.Win32.SystemEvents.DisplaySettingsChanged -= displayChanged;
+            showWait?.Unregister(null);
             watcher?.Dispose();
             reload.Dispose();
             tray.Dispose();
@@ -251,10 +299,10 @@ public sealed class MainForm : Form
     {
         var p = Placement.Load();
         var rect = p is null ? Rectangle.Empty : new Rectangle(p.X, p.Y, p.Width, p.Height);
-        if (p is null || rect.Width < 640 || rect.Height < 480 || !Screen.AllScreens.Any(s => s.WorkingArea.IntersectsWith(rect)))
+        if (p is null || rect.Width < 640 || rect.Height < 480 || !OnScreen(rect))
         {
-            Size = new Size(1280, 800);
-            StartPosition = FormStartPosition.CenterScreen;
+            StartPosition = FormStartPosition.Manual;
+            Bounds = CenterIn(Screen.FromPoint(Cursor.Position).WorkingArea, new Size(1280, 800));
             return;
         }
         StartPosition = FormStartPosition.Manual;

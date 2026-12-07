@@ -34,15 +34,16 @@ static class Program
         using var mutex = new Mutex(true, lockName, out var first);
         if (!first)
         {
-            NativeMethods.ShowExisting();
+            NativeMethods.ShowExisting(lockName + ".Show");
             return;
         }
+        using var showSignal = new EventWaitHandle(false, EventResetMode.AutoReset, lockName + ".Show");
 
         if (custom is null) MigrateOldDataDir();
         Directory.CreateDirectory(DataDir);
         ApplicationConfiguration.Initialize();
         var settings = Settings.Load();
-        Application.Run(new MainForm(settings, new ServerClient(settings)));
+        Application.Run(new MainForm(settings, new ServerClient(settings), showSignal));
     }
 }
 
@@ -57,8 +58,13 @@ static class NativeMethods
     [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
     static extern IntPtr FindWindow(string? className, string windowName);
 
-    public static void ShowExisting()
+    /// <summary>Signals the first instance's event (it shows and re-places its window); falls back to finding the window by title.</summary>
+    public static void ShowExisting(string eventName)
     {
+        if (EventWaitHandle.TryOpenExisting(eventName, out var ev))
+        {
+            using (ev) { ev.Set(); return; }
+        }
         var h = FindWindow(null, MainForm.WindowTitle);
         if (h == IntPtr.Zero) return;
         ShowWindow(h, 9); // SW_RESTORE

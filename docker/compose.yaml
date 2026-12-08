@@ -1,11 +1,11 @@
 # Tube server + the shared yt-resolver sidecar that does the YouTube audio work.
-# Start with:  docker compose -f docker/compose.yaml up -d --build
+# Start with:  docker compose -f docker/compose.yaml pull && docker compose -f docker/compose.yaml up -d
+# (prebuilt images from GHCR). Build Tube from source instead: docker compose -f docker/compose.yaml up -d --build
 # Then open http://<this machine>:7336/ in a browser, point the TV app at <this machine's IP>,
 # the Windows app uses http://localhost:7336 by default ("server" in its tube.json overrides it).
 #
-# yt-resolver is built from a local checkout of its repo (YT_RESOLVER_REPO, default: next to this
-# repo). If you already run yt-resolver for another app (Terminal), delete the yt-resolver service and
-# the depends_on block, and set TUBE_RESOLVER_URL to that instance instead.
+# yt-resolver comes from its prebuilt image. If you already run yt-resolver for another app (Terminal),
+# delete the yt-resolver service and the depends_on block, and set TUBE_RESOLVER_URL to that instance instead.
 #
 # YouTube account (optional): Google sign-in. Create a Google Cloud OAuth client of type "TVs and
 # Limited Input devices" (README "YouTube account"), set TUBE_GOOGLE_CLIENT_ID / TUBE_GOOGLE_CLIENT_SECRET,
@@ -13,10 +13,7 @@
 # (default docker/data/, git-ignored). Audio is always anonymous.
 services:
   yt-resolver:
-    build:
-      context: ${YT_RESOLVER_REPO:-../../yt-resolver}
-      dockerfile: docker/Dockerfile
-    image: yt-resolver:local
+    image: ghcr.io/lucaslobasso/yt-resolver:latest
     container_name: yt-resolver
     restart: unless-stopped
     ports:
@@ -28,12 +25,11 @@ services:
       YTR_TOKEN: ${YTR_TOKEN:-}
 
   tube:
-    # Built from this repo. To use the CI image instead: image: ghcr.io/lucaslobasso/tube:latest
-    # and remove `build:`.
+    # The prebuilt image; `up --build` builds it from this repo instead.
+    image: ghcr.io/lucaslobasso/tube:latest
     build:
       context: ..
       dockerfile: docker/Dockerfile
-    image: tube:local
     container_name: tube
     restart: unless-stopped
     ports:

@@ -1,6 +1,7 @@
 # Tube
 
 <p align="center"><img src="client/public/icons/icon-192.png" width="96" alt=""></p>
+<p align="center"><img src="docs/screenshots/home.png" width="760" alt="Tube home: liked songs, your playlists and artists"></p>
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 ![Platforms: Windows, Samsung TV, web](https://img.shields.io/badge/platform-Windows%20%7C%20Samsung%20TV%20%7C%20web-lightgrey)
@@ -13,7 +14,7 @@ A self-hosted server does all the YouTube work, so the TV app stays tiny (about 
 
 > **Unofficial.** Tube is not affiliated with or endorsed by Google or YouTube. It uses unofficial YouTube Music web endpoints and [yt-dlp](https://github.com/yt-dlp/yt-dlp), which can break whenever YouTube changes things. You are responsible for following YouTube's terms of service. Meant for personal use on your own network.
 
-**[What you get](#what-you-get)** · **[Requirements](#requirements)** · **[Install](#install)** · **[Configuration](#configuration)** · **[Using it](#using-it)** · **[How it works](#how-it-works)** · **[Troubleshooting](#troubleshooting)** · **[Update](#update)** · **[Development](#development)** · **[License](#license)**
+**[What you get](#what-you-get)** · **[How it looks](#how-it-looks)** · **[Requirements](#requirements)** · **[Install](#install)** · **[Configuration](#configuration)** · **[Using it](#using-it)** · **[How it works](#how-it-works)** · **[Troubleshooting](#troubleshooting)** · **[Update](#update)** · **[Development](#development)** · **[License](#license)**
 
 ## What you get
 
@@ -22,6 +23,29 @@ A self-hosted server does all the YouTube work, so the TV app stays tiny (about 
 - Optional Google sign-in (OAuth device flow, YouTube Data API): liked songs, your playlists, like, dislike, add to playlist, create a private playlist.
 - The same interface on a Samsung TV (remote friendly, updates itself from your server), in a Windows app (media keys, tray icon, low consumption mode for gaming) and in any browser, installable to a phone's home screen.
 - Optional PIN lock shared with the other apps of [the transit family](#the-transit-family).
+
+## How it looks
+
+Real screenshots of the web client (the Windows app and the TV app show the same interface), signed in to a Google account.
+
+| | |
+| --- | --- |
+| ![Search results](docs/screenshots/search.png) | ![Album](docs/screenshots/album.png) |
+| Search: songs, artists, albums, playlists | An album with Play and Shuffle |
+| ![Artist](docs/screenshots/artist.png) | ![Playlist](docs/screenshots/playlist.png) |
+| An artist with Albums, Singles & EPs, Top songs and Similar tabs | One of your playlists |
+| ![Library](docs/screenshots/library.png) | ![Now playing](docs/screenshots/now-playing.png) |
+| Library: your liked songs | Now playing with the Up next, Lyrics, Album and Artist tabs |
+
+Settings (account, server address, low consumption, TV app updates) and the TV view at 1920x1080:
+
+![Settings](docs/screenshots/settings.png)
+
+![TV home](docs/screenshots/tv-home.png)
+
+![TV now playing](docs/screenshots/tv-now-playing.png)
+
+The pictures can be regenerated with `docs/capture.mjs` (see the header of that file).
 
 ## Requirements
 
@@ -156,9 +180,11 @@ Optional. Sign-in is Google OAuth with the official YouTube Data API: you sign i
 
 One-time Google Cloud setup (about 5 minutes):
 
-1. At console.cloud.google.com create a project and enable **YouTube Data API v3**.
-2. OAuth consent screen: External, add yourself, then **Publish app** (In production). Left in Testing, Google expires the sign-in every 7 days. Unverified is fine for personal use (you click through a warning once).
-3. Credentials, Create OAuth client ID, type **TVs and Limited Input devices**. Put the ID and secret in `TUBE_GOOGLE_CLIENT_ID` and `TUBE_GOOGLE_CLIENT_SECRET` (in `docker/.env`) and restart the container.
+Every installation uses its own Google Cloud project, so you create the OAuth client yourself (it is free, and nothing is shared with anyone else):
+
+1. Go to [console.cloud.google.com](https://console.cloud.google.com), create a project (any name) and, under **APIs & Services, Library**, enable **YouTube Data API v3**.
+2. **APIs & Services, OAuth consent screen** (Google Auth platform in newer consoles): choose **External**, fill in the app name (for example "Tube") and your email as support and developer contact, and add yourself as a test user. Then **Publish app** so it is *In production*. Left in Testing, Google expires the sign-in every 7 days. An unverified app is fine for personal use: at sign-in you click through a "Google hasn't verified this app" warning once.
+3. **APIs & Services, Credentials, Create credentials, OAuth client ID**, application type **TVs and Limited Input devices**. Copy the client ID and the client secret into `TUBE_GOOGLE_CLIENT_ID` and `TUBE_GOOGLE_CLIENT_SECRET` (in `docker/.env`) and restart Tube: `docker compose -f docker/compose.yaml up -d`.
 
 Then in any app open Settings, Account, **Sign in with Google**, go to the address shown on your phone or computer and type the code. The refresh token is stored in `TUBE_DATA` (Docker: `docker/data/`, or `TUBE_DATA_DIR`).
 

@@ -29,6 +29,9 @@ RUN case "${TARGETARCH:-amd64}" in arm64) RID=linux-arm64 ;; *) RID=linux-x64 ;;
 # runtime-deps (Ubuntu): same distro as the sdk:11.0 build stage (glibc must match), with the native
 # libraries and CA certificates an AOT binary needs. Runs as its built-in non-root user "app".
 FROM mcr.microsoft.com/dotnet/runtime-deps:11.0
+LABEL org.opencontainers.image.source="https://github.com/lucaslobasso/tube"
+LABEL org.opencontainers.image.description="Tube: a YouTube Music player for Samsung TVs, browsers and Windows"
+LABEL org.opencontainers.image.licenses="MIT"
 COPY --from=server /out/tube-server /app/tube-server
 COPY --from=web /src/client/dist /app/web
 # The TV app's in-app update bundle (manifest.json, app.js, app.css), served at /tv/ (TUBE_WEB=/app/web).

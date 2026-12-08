@@ -58,20 +58,11 @@ The pictures can be regenerated with `docs/capture.mjs` (see the header of that 
 
 ### Server (Docker)
 
-Clone Tube and yt-resolver side by side. The compose file builds yt-resolver from a sibling folder, so this step is required:
+Both images are prebuilt on the GitHub Container Registry: `ghcr.io/lucaslobasso/tube` and `ghcr.io/lucaslobasso/yt-resolver` (`latest` from `main`, plus a version tag for each `v*` release; linux/amd64). Clone Tube for the compose file:
 
 ```
 git clone https://github.com/lucaslobasso/tube
-git clone https://github.com/lucaslobasso/yt-resolver
 ```
-
-```
-projects/
-  tube/
-  yt-resolver/
-```
-
-If yt-resolver lives somewhere else, set `YT_RESOLVER_REPO` to its folder (default `../../yt-resolver`, relative to `tube/docker/`).
 
 Optionally create `tube/docker/.env` (set only what you need):
 
@@ -79,8 +70,6 @@ Optionally create `tube/docker/.env` (set only what you need):
 # Two-letter region for home and charts. Empty: YouTube decides from your IP.
 TUBE_REGION=US
 TUBE_LANG=en
-# Where yt-resolver is cloned, if not next to tube/.
-# YT_RESOLVER_REPO=/path/to/yt-resolver
 # Optional Google sign-in, see "YouTube account" below.
 # TUBE_GOOGLE_CLIENT_ID=
 # TUBE_GOOGLE_CLIENT_SECRET=
@@ -90,14 +79,16 @@ Start it:
 
 ```
 cd tube
-docker compose -f docker/compose.yaml up -d --build
+docker compose -f docker/compose.yaml pull
+docker compose -f docker/compose.yaml up -d
 ```
+
+**Build Tube from source instead** (any architecture): `docker compose -f docker/compose.yaml up -d --build`. To build yt-resolver too, see its [README](https://github.com/lucaslobasso/yt-resolver#docker-recommended).
 
 Open `http://<server>:7336/` in a browser to check it. The compose file keeps the sign-in in `docker/data/` and PIN users in `docker/transit/` (change them with `TUBE_DATA_DIR` and `TRANSIT_DIR`).
 
 Already run yt-resolver for another app? Remove the `yt-resolver` service and the `depends_on` block from `docker/compose.yaml`, and set `TUBE_RESOLVER_URL` on the `tube` service to that instance.
 
-**Prebuilt image.** CI publishes the Tube image to `ghcr.io/lucaslobasso/tube` (`latest` from `main`, plus a version tag for each `v*` release). To use it, replace `build:` in the `tube` service with `image: ghcr.io/lucaslobasso/tube:latest`. You still need yt-resolver, built from its repo.
 
 ### Samsung TV
 
@@ -154,7 +145,6 @@ Set them on the `tube` service in `docker/compose.yaml` or in `docker/.env`. Row
 | `TRANSIT_SECRET` | (unset) | Turns the PIN lock on (see [PIN lock](#pin-lock)). |
 | `TRANSIT_DEVICE_KEY` | (unset) | Key that lets the TV and Windows apps skip the PIN. |
 | `TRANSIT_USERS` | `/transit/users.json` | Where PIN users are stored. |
-| `YT_RESOLVER_REPO` | `../../yt-resolver` | Compose only: folder of the yt-resolver clone. |
 | `YTR_PORT` | `7340` | Compose only: published port of yt-resolver. |
 | `YTR_TOKEN` | (unset) | Compose only: optional shared secret between Tube and yt-resolver. |
 | `YTR_UPDATE_YTDLP` | `1` | Compose only: update yt-dlp each time yt-resolver starts. `0` keeps the image's version. |
@@ -242,10 +232,11 @@ The TV app is a small loader plus a copy of the interface. The Docker image also
 
 ```
 cd tube && git pull
-docker compose -f docker/compose.yaml up -d --build
+docker compose -f docker/compose.yaml pull
+docker compose -f docker/compose.yaml up -d
 ```
 
-Update yt-resolver the same way (`git pull` in its folder, then the same command). Reinstall the Windows app with `pwsh windows/publish.ps1; pwsh windows/install.ps1` (your `tube.json` is kept). TVs update themselves; see [How it works](#how-it-works).
+That updates yt-resolver too (built from source: `up -d --build` instead). Reinstall the Windows app with `pwsh windows/publish.ps1; pwsh windows/install.ps1` (your `tube.json` is kept). TVs update themselves; see [How it works](#how-it-works).
 
 **Coming from Station or Tunebox.** Tube was called Station until v0.1.0, and Tunebox before that. These shims still migrate old data and will be dropped later:
 

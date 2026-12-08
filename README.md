@@ -123,7 +123,7 @@ The TV app has not been verified on every model. Expect rough edges and please r
 ### Windows
 
 1. Start the server (above).
-2. Build and install: `pwsh windows/publish.ps1; pwsh windows/install.ps1`. It installs to `%LOCALAPPDATA%\Programs\Tube` with a Start menu shortcut. Add `-DesktopShortcut` for a desktop one, or `-Uninstall` to remove it. Alternatively unzip `dist-windows\Tube-<version>-win-x64.zip` anywhere.
+2. Build and install: `pwsh windows/publish.ps1; pwsh windows/install.ps1`. It installs to `%LOCALAPPDATA%\Programs\Tube` with a Start menu shortcut. Add `-DesktopShortcut` for a desktop one, or `-Uninstall` to remove it. With the PIN lock on, the key comes from `-DeviceKey <key>`, else the `TRANSIT_DEVICE_KEY` environment variable, else `-EnvFile <path>` (a `.env` file that holds `TRANSIT_DEVICE_KEY`, such as the one next to your compose file). It is only written when `tube.json` has no key yet; it is never printed. Alternatively unzip `dist-windows\Tube-<version>-win-x64.zip` anywhere.
 3. Run Tube. It loads the web client from the server; if the server is not reachable it shows a page with a Retry button.
 
 The Windows app is only a client: it never starts a server. It uses `http://localhost:7336` unless `tube.json` says otherwise (see [Configuration](#configuration)).
@@ -167,7 +167,7 @@ Next to `Tube.exe` (comments allowed).
 | --- | --- | --- |
 | `server` | `""` | Address of the Tube server, e.g. `"http://192.168.1.20:7336"`. Empty: `http://localhost:7336`. |
 | `closeToTray` | `false` | Closing the window keeps the music playing in the tray. |
-| `deviceKey` | `""` | PIN lock: the server's `TRANSIT_DEVICE_KEY`. Sent as `X-Transit-Device` to your server only, so the app skips the PIN. `install.ps1 -DeviceKey <key>` writes it (it also reads the `TRANSIT_DEVICE_KEY` environment variable). |
+| `deviceKey` | `""` | PIN lock: the server's `TRANSIT_DEVICE_KEY`. Sent as `X-Transit-Device` to your server only, so the app skips the PIN. `install.ps1 -DeviceKey <key>` writes it (it also reads the `TRANSIT_DEVICE_KEY` environment variable, or `-EnvFile <path>`). |
 | `lowConsumption` | `false` | Low consumption mode (below). The file is watched, so editing it switches the mode live. The tray menu and the Settings screen write it too. |
 
 The TV app stores its server address on the TV (Settings screen). The web client stores its settings in the browser.

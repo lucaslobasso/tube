@@ -159,10 +159,13 @@ Next to `Tube.exe` (comments allowed).
 | `closeToTray` | `false` | Closing the window keeps the music playing in the tray. |
 | `deviceKey` | `""` | PIN lock: the server's `TRANSIT_DEVICE_KEY`. Sent as `X-Transit-Device` to your server only, so the app skips the PIN. `install.ps1 -DeviceKey <key>` writes it (it also reads the `TRANSIT_DEVICE_KEY` environment variable, or `-EnvFile <path>`). |
 | `lowConsumption` | `false` | Low consumption mode (below). The file is watched, so editing it switches the mode live. The tray menu and the Settings screen write it too. |
+| `discordClientId` | `""` | Discord Rich Presence (below): the Application ID. Empty: off. Read at start, so restart Tube after changing it. |
 
 The TV app stores its server address on the TV (Settings screen). The web client stores its settings in the browser.
 
 **Low consumption** (Settings screen, the tray menu or `lowConsumption`): for gaming while music plays. Audio comes from the smallest AAC stream (about 48 kbps), artwork is requested at half size, the next track is not preloaded and screens you left are unmounted. In the Windows app, WebView2 is also asked to trim memory while the window is minimized or hidden (the music keeps playing). It applies from the next track. The web setting is stored per browser; in the Windows app `tube.json` wins. It needs a yt-resolver that supports `q=low`.
+
+**Discord**: the Windows app can show "Listening to Tube" (song, artist, cover, progress) on your Discord profile. Create an application named `Tube` at [discord.com/developers/applications](https://discord.com/developers/applications), put its Application ID (public, not a secret) in `discordClientId` and restart Tube. It only works in the Windows app, with the Discord desktop app on the same PC, and it clears when you pause or quit. Tube hands the song to the local Discord app, which shows it to whoever can see your activity (Discord's activity privacy settings apply).
 
 ### YouTube account
 

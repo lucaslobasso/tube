@@ -20,6 +20,9 @@ public sealed class Settings
     /// <summary>PIN gate (transit-ui 0.5.0): the server's TRANSIT_DEVICE_KEY. Sent as X-Transit-Device to the server origin only, so this app skips the PIN. Empty: no header (the page shows the PIN gate when the server has one).</summary>
     public string DeviceKey { get; set; } = "";
 
+    /// <summary>Discord Rich Presence: the Application ID (public, not a secret) of a Discord application named Tube. Empty: off. Read at start, so changing it needs a Tube restart.</summary>
+    public string? DiscordClientId { get; set; } = "";
+
     public static string Dir => AppContext.BaseDirectory;
 
     public static string FilePath => Path.Combine(Dir, "tube.json");
@@ -122,6 +125,17 @@ public sealed class PageState
     public bool Playing { get; set; }
     public string Title { get; set; } = "";
     public string Artist { get; set; } = "";
+    public string? Album { get; set; }
+
+    /// <summary>The track's own Google image URL (never the local /api/img one).</summary>
+    public string? Thumb { get; set; }
+
+    /// <summary>Seconds into the track and its length (0 when unknown); the page sends them with every state.</summary>
+    public double Position { get; set; }
+    public double Duration { get; set; }
+
+    /// <summary>Waiting for audio: between tracks or buffering.</summary>
+    public bool Loading { get; set; }
 
     /// <summary>For type "low": the page's low consumption setting.</summary>
     public bool Low { get; set; }

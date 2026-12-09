@@ -1,5 +1,6 @@
 // The one audio element, the queue around it, and the endless radio that keeps music going.
 
+import { thumb } from './api'
 import type { Api, RadioSeed, Track } from './api'
 import { artPx, isLow } from './low'
 import { rlog } from './ui/transit/src/shell/remote-log'
@@ -34,6 +35,8 @@ export class Player {
   private radioDone = false
   private failures = 0
   private prepared = ''
+  /** Id of the track the audio element holds; '' while the next src is not set yet (the element still has the old track). */
+  private audioId = ''
   private vol = loadVol()
 
   constructor(private api: Api) {
@@ -41,10 +44,11 @@ export class Player {
     a.preload = isLow() ? 'metadata' : 'auto'
     a.volume = toGain(this.vol)
     this.audio = a
-    a.addEventListener('playing', () => { this.failures = 0; this.set({ playing: true, loading: false, error: '' }); this.prepareNext() })
+    a.addEventListener('playing', () => { this.failures = 0; this.set({ playing: true, loading: false, error: '' }); this.postState(); this.prepareNext() })
     a.addEventListener('pause', () => this.set({ playing: false }))
     a.addEventListener('waiting', () => this.set({ loading: true }))
     a.addEventListener('canplay', () => this.set({ loading: false }))
+    a.addEventListener('seeked', () => this.postState()) // seeks and repeat-one: the host restarts its progress bar
     a.addEventListener('ended', () => this.advance(false))
     a.addEventListener('error', () => this.onError())
     a.addEventListener('volumechange', () => {
@@ -85,8 +89,19 @@ export class Player {
     if (prev.playing !== next.playing && nav.mediaSession) {
       try { nav.mediaSession.playbackState = next.playing ? 'playing' : 'paused' } catch (e) { /* old engines */ }
     }
+    this.postState()
+  }
+
+  /** The Windows host's tray and Discord presence. Position and duration are only the element's once it holds this track. */
+  private postState(): void {
     const t = this.current
-    postToHost({ type: 'state', playing: next.playing, title: t ? t.title : '', artist: t ? artistNames(t) : '' })
+    const live = !!t && this.audioId === t.id
+    postToHost({
+      type: 'state', playing: this.s.playing, loading: this.s.loading,
+      title: t ? t.title : '', artist: t ? artistNames(t) : '', album: t && t.album ? t.album.name : '',
+      thumb: t ? thumb(t.thumb, 512) : '', // Google's own URL for Discord, never api.img() (local, may carry a media token)
+      position: live ? this.audio.currentTime || 0 : 0, duration: live ? this.duration() : t ? t.duration : 0,
+    })
   }
 
   // ---- playing ------------------------------------------------------------------------
@@ -222,9 +237,11 @@ export class Player {
   private load(): void {
     const t = this.current
     if (!t) return
+    this.audioId = ''
     this.set({ loading: true })
     this.audio.preload = isLow() ? 'metadata' : 'auto' // a change applies from this track on
     this.audio.src = this.api.streamUrl(t.id)
+    this.audioId = t.id
     this.resume()
   }
 

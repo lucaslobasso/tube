@@ -36,7 +36,9 @@ if (-not (Test-Path $json)) {
   // true: closing the window keeps the music playing in the tray.
   "closeToTray": false,
   // true: low consumption (lower audio quality, smaller art, no preloading, less memory while hidden).
-  "lowConsumption": false
+  "lowConsumption": false,
+  // Discord Rich Presence: the Application ID of a Discord application named Tube (empty: off). Needs a restart.
+  "discordClientId": ""
 }
 '@ | Set-Content -Encoding utf8 $json
 }

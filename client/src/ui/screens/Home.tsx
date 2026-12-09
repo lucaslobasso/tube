@@ -11,7 +11,7 @@ export function Home(props: { active: boolean }) {
   // Refetched when the account changes (a live sign-in or sign-out), so no stale feed stays.
   const home = useAsync(() => api.home(), [api, acct.state === 'signedIn'])
   return (
-    <ScreenFrame active={props.active}>
+    <ScreenFrame active={props.active} onRefresh={home.reload}>
       <h1 class="page-title">Home</h1>
       <Loader state={home} skeleton={<ShelfSkeleton rows={3} />}>
         {(h) => h.shelves.length

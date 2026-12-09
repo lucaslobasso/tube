@@ -11,7 +11,7 @@ export function CollectionScreen(props: { active: boolean; kind: 'album' | 'play
   const current = s.index >= 0 ? s.tracks[s.index] : null
 
   return (
-    <ScreenFrame active={props.active}>
+    <ScreenFrame active={props.active} onRefresh={state.reload}>
       <Loader state={state}>
         {(c) => (
           <>

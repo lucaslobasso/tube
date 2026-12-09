@@ -12,7 +12,7 @@ export function ArtistScreen(props: { active: boolean; id: string }) {
   const current = s.index >= 0 ? s.tracks[s.index] : null
 
   return (
-    <ScreenFrame active={props.active}>
+    <ScreenFrame active={props.active} onRefresh={state.reload}>
       <Loader state={state}>
         {(a) => (
           <>

@@ -21,7 +21,8 @@ export interface AsyncState<T> {
   data: T | undefined
   error: Error | undefined
   loading: boolean
-  reload(): void
+  /** Refetches; the promise settles when the new data (or error) is in. */
+  reload(): Promise<void>
 }
 
 /** Runs `fn` whenever `deps` change; results of superseded runs are dropped. */
@@ -30,15 +31,15 @@ export function useAsync<T>(fn: () => Promise<T>, deps: unknown[]): AsyncState<T
   const fnRef = useRef(fn)
   fnRef.current = fn
   const gen = useRef(0)
-  const run = () => {
+  const run = (): Promise<void> => {
     const g = ++gen.current
     setState((s) => ({ data: s.data, loading: true }))
-    fnRef.current().then(
+    return fnRef.current().then(
       (data) => { if (g === gen.current) setState({ data, loading: false }) },
       (e) => { if (g === gen.current) setState((s) => ({ data: s.data, error: e instanceof Error ? e : new Error(String(e)), loading: false })) },
     )
   }
-  useEffect(run, deps)
+  useEffect(() => { void run() }, deps)
   useEffect(() => () => { gen.current++ }, [])
   return { data: state.data, error: state.error, loading: state.loading, reload: run }
 }
@@ -327,7 +328,7 @@ export function ShelfRow(props: { title: string; items: Card[]; first?: boolean;
   const tiles = props.items.map((c, i) => <Tile key={c.kind + c.id + i} card={c} first={props.first && i === 0} />)
   return (
     <section class="shelf">
-      <h2 class="section-title">{props.first ? <span class="title-paper">{props.title}</span> : props.title}</h2>
+      <h2 class="section-title">{props.title}</h2>
       {props.grid
         ? <div class="shelf-grid">{tiles}</div>
         : (

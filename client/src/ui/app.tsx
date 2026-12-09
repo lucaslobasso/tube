@@ -20,6 +20,7 @@ import { Nav as ShellNav } from './transit/src/Nav'
 import type { NavStatus } from './transit/src/Nav'
 import { FOOT, barOrder, navItems, tabOf } from './tabs'
 import { inShell, rememberMainFocus } from './transit/src/focus-shell'
+import { usePullRefresh } from './transit/src/use-pull-refresh'
 import markSvg from './transit/mark.svg?raw'
 import { ArtistScreen } from './screens/Artist'
 import { CollectionScreen } from './screens/Collection'
@@ -127,8 +128,11 @@ function onKeyDown(e: KeyboardEvent): void {
  * One layer of the screen stack. Screens below the top one stay mounted but hidden, so going
  * back is instant and lands on the same item.
  */
-export function ScreenFrame(props: { active: boolean; class?: string; fixed?: boolean; children: ComponentChildren }) {
+export function ScreenFrame(props: { active: boolean; class?: string; fixed?: boolean; onRefresh?: () => Promise<unknown>; children: ComponentChildren }) {
   const ref = useRef<HTMLDivElement>(null)
+  const sheetOpen = useSheetOpen()
+  // Touch pull-down from the top reloads the screen's data (inert on TV and with a mouse).
+  usePullRefresh(ref, () => (props.onRefresh ? props.onRefresh() : undefined), { enabled: !!props.onRefresh && props.active && !props.fixed && !sheetOpen })
   const last = useRef<HTMLElement | null>(null)
   useEffect(() => {
     const el = ref.current

@@ -15,7 +15,7 @@ export function LibraryScreen(props: { active: boolean }) {
   const currentId = current ? current.id : undefined
 
   return (
-    <ScreenFrame active={props.active}>
+    <ScreenFrame active={props.active} onRefresh={state.reload}>
       <h1 class="page-title">Library</h1>
       <Loader state={state} skeleton={<ShelfSkeleton rows={3} />}>
         {(lib) => {

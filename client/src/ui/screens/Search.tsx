@@ -18,13 +18,13 @@ export function Search(props: { active: boolean }) {
   const gen = useRef(0)
   const timer = useRef(0)
 
-  const run = (q: string) => {
+  const run = (q: string): Promise<void> => {
     q = q.trim()
-    if (!q) return
+    if (!q) return Promise.resolve()
     const g = ++gen.current
     setBusy(true)
     setError('')
-    api.search(q).then((r) => {
+    return api.search(q).then((r) => {
       if (g !== gen.current) return
       setResult(r)
       setQuery(q)
@@ -50,7 +50,7 @@ export function Search(props: { active: boolean }) {
   const nothing = result && !songs.length && !result.artists.length && !result.albums.length && !result.playlists.length
 
   return (
-    <ScreenFrame active={props.active}>
+    <ScreenFrame active={props.active} onRefresh={() => run(query)}>
       <h1 class="page-title">Search</h1>
       <div class="search-head">
         <TextField value={text} onInput={onInput} onSubmit={() => run(text)} placeholder="Songs, albums, artists" label="Search YouTube Music" first autoFocus />

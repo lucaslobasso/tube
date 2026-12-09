@@ -32,6 +32,7 @@ public sealed class MainForm : Form
     bool quitting;
     readonly EventHandler displayChanged;
     readonly RegisteredWaitHandle? showWait;
+    readonly DiscordPresence? discord;
 
     /// <param name="showSignal">Set by a second launch: bring this window back (see Program.Main).</param>
     public MainForm(Settings settings, ServerClient server, EventWaitHandle? showSignal = null)
@@ -65,6 +66,7 @@ public sealed class MainForm : Form
         tray = new NotifyIcon { Icon = TrayIcon() ?? Icon, Text = WindowTitle, Visible = true, ContextMenuStrip = menu };
         tray.MouseClick += (_, e) => { if (e.Button == MouseButtons.Left) ShowFromTray(); };
 
+        if (!string.IsNullOrWhiteSpace(settings.DiscordClientId)) discord = new DiscordPresence(settings.DiscordClientId);
         low = settings.LowConsumption;
         // tube.json is watched (no polling): editing it by hand switches low consumption live.
         reload.Tick += (_, _) => ReloadSettings();
@@ -166,7 +168,7 @@ public sealed class MainForm : Form
         core.NewWindowRequested += (_, e) => e.Handled = true;
         core.NavigationCompleted += (_, _) => { SendLow(); ApplyMemoryTarget(); };
         // A new page reports its own caption rects; the old ones are stale.
-        core.NavigationStarting += (_, _) => chrome.Reset();
+        core.NavigationStarting += (_, _) => { chrome.Reset(); discord?.Clear(); }; // the old page's song is gone
         await Connect();
     }
 
@@ -198,6 +200,7 @@ public sealed class MainForm : Form
         var tip = s.Title.Length > 0 ? $"{s.Title} - {s.Artist}" : WindowTitle;
         tray.Text = tip.Length > 63 ? tip[..60] + "..." : tip; // NotifyIcon text is limited to 63 characters
         Text = s.Title.Length > 0 && s.Playing ? $"{s.Title} - {WindowTitle}" : WindowTitle;
+        discord?.Update(s.Playing, s.Loading, s.Title, s.Artist, s.Album, s.Thumb, s.Position, s.Duration);
     }
 
     void Send(string cmd)
@@ -289,6 +292,7 @@ public sealed class MainForm : Form
             Microsoft.Win32.SystemEvents.DisplaySettingsChanged -= displayChanged;
             showWait?.Unregister(null);
             watcher?.Dispose();
+            discord?.Dispose();
             reload.Dispose();
             tray.Dispose();
         }

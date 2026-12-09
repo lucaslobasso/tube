@@ -87,6 +87,10 @@ Same rules as the terminal project (ex reel); `shells/tizen/assemble.mjs` enforc
 - `markReady()` runs on App mount; `ui/update.tsx` wraps the shared update UI (`UpdateHost` in `Main`, `TvAppPanel` in Settings). The update dialog is held only while the action sheet is open (`useSheetOpen`), never during playback. Update now reloads the page and stops the music; the shared dialog focuses Later first.
 - `installRemoteLog()` is in `main.tsx`, `configureRemoteLog()` follows the server in `App`; `rlog` is called for audio element errors (`Player.onError`), failed API calls and failed `/api/prepare`. Server: `RemoteLog.cs` (tests in `RemoteLogTests.cs`, which also holds the `TubeApp` host factory); `/tv` is CORS `*` (no-cache like all static files) and excluded from the SPA fallback. Debug on the TV: `docker logs tube | grep tvlog`.
 
+## Discord presence (Windows app)
+
+- `tube.json` `discordClientId` (the public Application ID; empty = off, read at start). The page's `{type:'state'}` message (`Player.postState`) carries album, `thumb` (Google's own URL via `thumb()`, never `api.img()`: that one is local and may hold a media token), position, duration and loading; position and duration are the audio element's only once it holds the current track (`audioId`). `DiscordPresence.cs` (no package) speaks Discord's local IPC pipe (`discord-ipc-0..9`, handshake, SET_ACTIVITY, type 2 Listening) on one background loop: ~1 s debounce, 5 updates per 20 s, paused or no title clears, loading while playing keeps the old activity, retry every 30 s only while playing, a close with code 4000 (bad id) stops it until restart.
+
 ## Low consumption
 
 - One flag (`client/src/low.ts`, localStorage `tube:low`): `q=low` on `/api/stream` and `/api/prepare` (`RemoteResolver` forwards `&q=low` to yt-resolver), `preload='metadata'`, no `prepareNext()`, art sizes through `artPx()`, hidden screens unmounted. Never interrupts the current track.

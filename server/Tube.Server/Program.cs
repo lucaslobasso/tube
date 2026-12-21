@@ -29,6 +29,7 @@ var google = new Lazy<HttpClient>(() => new HttpClient(new SocketsHttpHandler { 
 builder.Services.AddSingleton(_ => new GoogleAuth(opts.GoogleClientId, opts.GoogleClientSecret, opts.DataDir, google.Value));
 builder.Services.AddSingleton(sp => new YouTubeData(google.Value, sp.GetRequiredService<GoogleAuth>()));
 if (opts.ResolverUrl is not null) builder.Services.AddSingleton(new RemoteResolver(opts.ResolverUrl, opts.ResolverToken));
+builder.Services.AddSingleton(sp => new RecentStore(sp.GetRequiredService<Options>().DataDir));
 builder.Services.AddSingleton(new Images(new HttpClient(new SocketsHttpHandler { PooledConnectionLifetime = TimeSpan.FromMinutes(10) })
 { Timeout = TimeSpan.FromSeconds(15) }));
 
@@ -277,6 +278,35 @@ api.MapPost("/playlists", (HttpContext ctx, YouTubeData yt) => Guard(async () =>
     if (title.Length is 0 or > 150) return Bad("title must be 1-150 characters");
     if (body!.VideoId is not null && !Ids.Video(body.VideoId)) return Bad("invalid videoId");
     return Results.Json(new CreatedPlaylist(await yt.CreatePlaylist(title, body.VideoId)), TubeJson.Default.CreatedPlaylist);
+}));
+
+// ---- recently played + Samsung Smart Hub Preview -------------------------------------------------
+
+// The clients report when playback of a track or collection starts: one entry per kind + id, newest first, 30 at most.
+// Per transit user when one is signed in, else one shared list (the TV's device key counts as shared).
+api.MapPost("/recent", async Task<IResult> (HttpContext ctx, RecentStore recent) =>
+{
+    if (Post.Refused(ctx) is { } refused) return refused;
+    var entry = RecentStore.Clean(await Post.Read(ctx, TubeJson.Default.RecentBody), 0);
+    if (entry is null) return Bad("kind (track, album, playlist or artist), id and title are required");
+    recent.Add(RecentStore.Bucket(TransitAuth.CurrentUser(ctx)), entry);
+    return Results.NoContent();
+});
+
+// The TV's Smart Hub tiles (the .wgt's config.xml points here: TRANSIT_PREVIEW_URL). Gated like /api with ?k= (TransitAuth).
+app.MapTransitPreview(async ctx =>
+{
+    try { return await Preview.Build(ctx, ctx.RequestServices.GetRequiredService<RecentStore>(), ctx.RequestServices.GetRequiredService<YouTubeData>()); }
+    catch (Exception e) when (e is not OperationCanceledException) { return TransitPreview.Empty(DateTimeOffset.UtcNow); }
+});
+
+// The tile art at Samsung's size (Images.Allowed hosts only), under /tv/preview/ so ?k= passes the gate.
+app.MapGet("/tv/preview/img", (HttpContext ctx, Images images, string? u) => Guard(async () =>
+{
+    if (u is null || u.Length > 2048 || !Images.Allowed(u, out var uri)) return Bad("invalid image url");
+    var img = await images.Get(uri);
+    ctx.Response.Headers.CacheControl = "public, max-age=86400";
+    return Results.Bytes(img.Bytes, img.ContentType);
 }));
 
 app.MapFallback("/api/{**rest}", () => Results.Json(new ErrorResponse("not found"), TubeJson.Default.ErrorResponse, statusCode: 404));

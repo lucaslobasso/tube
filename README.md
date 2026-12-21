@@ -109,6 +109,14 @@ Tube is not in the Samsung store. You sideload it once; after that it updates it
 
 "Author certificate not match" means an older build signed with another certificate is installed: uninstall it first, then install again. To sign with your own Tizen Studio certificate instead (`npm run package:tizen`), see [client/shells/tizen/README.md](client/shells/tizen/README.md).
 
+**Smart Hub tiles (optional).** With the home bar's focus on Tube, the TV can show tiles ("Jump back in": what you played lately; "Your playlists": your account's playlists, when signed in) that start playback and open Now playing. Build the package with the address the TV uses to reach the server (the PC's LAN IP, not `localhost`):
+
+   ```
+   TRANSIT_PREVIEW_URL=http://192.168.1.20:7336/tv/preview.json npm run wgt
+   ```
+
+   (with the PIN lock on, add `TRANSIT_DEVICE_KEY=<key>`; the key goes into the preview URL as `?k=`, so keep that `.wgt` on your LAN). Reinstall the `.wgt` once, play something, and allow about 10 minutes for the TV to fetch the tiles. Tube remembers the last 30 albums, playlists, artists and songs you started (`recent.json` in `TUBE_DATA`, one list per PIN user, the TV's device key sees all of them). Samsung documents Smart Hub Preview for 2016 to 2021 TVs; whether a sideloaded app gets the tiles is not verified yet.
+
 The TV app has not been verified on every model. Expect rough edges and please report them.
 
 ### Windows

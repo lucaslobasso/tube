@@ -1,4 +1,6 @@
 import { shuffled } from '../../queue'
+import { collectionRecent, noteRecent } from '../../recent'
+import type { Track } from '../../api'
 import { useApp, ScreenFrame } from '../app'
 import { Art, Button, EmptyState, Icon, Loader, TrackList, useAsync } from '../components'
 import { usePlayerState } from '../PlayerBar'
@@ -13,7 +15,12 @@ export function CollectionScreen(props: { active: boolean; kind: 'album' | 'play
   return (
     <ScreenFrame active={props.active} onRefresh={state.reload}>
       <Loader state={state}>
-        {(c) => (
+        {(c) => {
+          const play = (tracks: Track[], i: number) => {
+            player.play(tracks, i)
+            noteRecent(api, collectionRecent(c))
+          }
+          return (
           <>
             <header class="hero">
               <Art src={c.thumb} px={400} class="hero-art" />
@@ -33,8 +40,8 @@ export function CollectionScreen(props: { active: boolean; kind: 'album' | 'play
                 <div class="hero-sub hero-meta">{c.subtitle}</div>
                 {c.tracks.length ? (
                   <div class="actions hero-actions">
-                    <Button primary first onClick={() => player.play(c.tracks, 0)}><Icon name="play" />Play</Button>
-                    <Button class="btn-secondary" onClick={() => player.play(shuffled(c.tracks), 0)}><Icon name="shuffle" />Shuffle</Button>
+                    <Button primary first onClick={() => play(c.tracks, 0)}><Icon name="play" />Play</Button>
+                    <Button class="btn-secondary" onClick={() => play(shuffled(c.tracks), 0)}><Icon name="shuffle" />Shuffle</Button>
                   </div>
                 ) : null}
               </div>
@@ -45,7 +52,7 @@ export function CollectionScreen(props: { active: boolean; kind: 'album' | 'play
                 showArt={c.kind === 'playlist'}
                 showAlbum={c.kind === 'playlist'}
                 currentId={current ? current.id : undefined}
-                onPlay={(i) => player.play(c.tracks, i)}
+                onPlay={(i) => play(c.tracks, i)}
               />
             ) : (
               <EmptyState
@@ -57,7 +64,8 @@ export function CollectionScreen(props: { active: boolean; kind: 'album' | 'play
               </EmptyState>
             )}
           </>
-        )}
+          )
+        }}
       </Loader>
     </ScreenFrame>
   )

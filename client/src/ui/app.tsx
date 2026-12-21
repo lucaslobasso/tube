@@ -28,7 +28,8 @@ import { LibraryScreen } from './screens/Library'
 import { SheetHost, ToastHost, closeSheet, showToast, useSheetOpen } from './overlays'
 import { UpdateHost } from './update'
 import { configureRemoteLog } from './transit/src/shell/remote-log'
-import { deviceKey, markReady } from './transit/src/shell/shell'
+import { deviceKey, markReady, onDeepLink } from './transit/src/shell/shell'
+import { deepTarget, playTarget } from '../recent'
 import { AuthGate } from './transit/src/auth/gate'
 import { MediaTokenHold } from './auth'
 import { WindowControls } from './transit/src/WindowControls'
@@ -340,6 +341,27 @@ function Main(props: { server: string; setServer(url: string | null): void }) {
       else if (cmd === 'low:off') setLow(false, true)
     })
   }, [])
+
+  // Samsung Smart Hub tiles: a click starts the item and opens Now playing over home. The shell keeps the click that
+  // launched the app until this runs (Main only mounts after the PIN gate and the media token), and delivers later clicks
+  // while the app runs. Latest click wins; anything that is not a play tile is ignored.
+  useEffect(() => {
+    let latest = 0
+    const off = onDeepLink((data) => {
+      const target = deepTarget(data)
+      if (!target) return
+      const mine = ++latest
+      playTarget({ api, player }, target).then((ok) => {
+        if (mine !== latest) return
+        if (!ok) { showToast('Nothing to play there', true); return }
+        nav.tab({ name: 'home' })
+        nav.push({ name: 'now' })
+      }, (e: Error) => {
+        if (mine === latest) showToast(e && e.message ? e.message : 'Could not start that', true)
+      })
+    })
+    return () => { latest++; off() }
+  }, [api, player, nav])
 
   // The bottom of the key handler stack: media keys and back.
   useKeys((a) => {

@@ -70,6 +70,16 @@ public sealed class RecentStore(string dir, TimeProvider? clock = null)
         }
     }
 
+    /// <summary>A home card for an entry: a track plays (its radio), the rest open their page. LM is Liked music.</summary>
+    public static Card ToCard(RecentEntry e) => e.Kind switch
+    {
+        "track" => new Card("song", e.Id, e.Title, e.Subtitle, e.Image,
+            new Track(e.Id, e.Title, e.Subtitle.Length > 0 ? [new Ref("", e.Subtitle)] : [], null, 0, e.Image)),
+        "album" => new Card("album", e.Id, e.Title, e.Subtitle, e.Image, null),
+        "artist" => new Card("artist", e.Id, e.Title, e.Subtitle, e.Image, null),
+        _ => new Card("playlist", e.Id, e.Title, e.Subtitle, e.Image, null),
+    };
+
     /// <summary>One bucket, or (null bucket) everybody's merged by time.</summary>
     public RecentEntry[] List(string? bucket)
     {

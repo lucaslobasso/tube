@@ -26,6 +26,12 @@ public class AccountApiTests : IDisposable
         "{\"musicCarouselShelfRenderer\":{\"header\":{\"musicCarouselShelfBasicHeaderRenderer\":{\"title\":{\"runs\":[{\"text\":\"Trending\"}]}}}," +
         "\"contents\":[{\"musicTwoRowItemRenderer\":{\"title\":{\"runs\":[{\"text\":\"Mix\"}]},\"navigationEndpoint\":{\"browseEndpoint\":{\"browseId\":\"VLRDCLAK5uy\"}}}}]}}]}}}}]}}}";
 
+    // The TV client's saved albums (AlbumLibrary): one album whose page cannot be found, so it opens as its audio playlist.
+    const string SavedAlbums =
+        "{\"contents\":{\"tvBrowseRenderer\":{\"content\":{\"tvSecondaryNavRenderer\":{\"sections\":[{\"tvSecondaryNavSectionRenderer\":{\"tabs\":[{\"tabRenderer\":{\"selected\":true," +
+        "\"content\":{\"tvSurfaceContentRenderer\":{\"content\":{\"gridRenderer\":{\"items\":[{\"tileRenderer\":{\"metadata\":{\"tileMetadataRenderer\":{\"title\":{\"simpleText\":\"Discovery\"}}}," +
+        "\"onSelectCommand\":{\"browseEndpoint\":{\"browseId\":\"VLOLAK5uy_saved000000000000000000000000000\"}}}}]}}}}}}]}}]}}}}}";
+
     static (HttpStatusCode, string) Google(FakeHttp.Req r)
     {
         if (r.Uri.Host == "oauth2.googleapis.com")
@@ -37,6 +43,8 @@ public class AccountApiTests : IDisposable
             "/youtube/v3/videos" => (HttpStatusCode.OK, "{\"items\":[{\"id\":\"IluRBvnYMoY\",\"snippet\":{\"title\":\"Give Life Back to Music\",\"channelId\":\"UCRr1xG_2WIDs18a6cIiCxeA\",\"channelTitle\":\"Daft Punk - Topic\",\"categoryId\":\"10\"},\"contentDetails\":{\"duration\":\"PT4M35S\"}}]}"),
             "/youtube/v3/playlists" => (HttpStatusCode.OK, "{\"items\":[{\"id\":\"PLroadtrip\",\"snippet\":{\"title\":\"Road trip\"},\"contentDetails\":{\"itemCount\":3}}]}"),
             "/youtube/v3/subscriptions" => (HttpStatusCode.OK, "{\"items\":[{\"snippet\":{\"title\":\"Daft Punk\",\"resourceId\":{\"channelId\":\"UCRr1xG_2WIDs18a6cIiCxeA\"}}}]}"),
+            "/youtube/v3/playlistItems" => (HttpStatusCode.OK, "{\"items\":[{\"contentDetails\":{\"videoId\":\"khnokW3Mw24\"}}]}"),
+            "/youtubei/v1/browse" => (HttpStatusCode.OK, SavedAlbums),
             "/youtube/v3/channels" => (HttpStatusCode.OK, "{\"items\":[{\"id\":\"UCRr1xG_2WIDs18a6cIiCxeA\",\"snippet\":{\"title\":\"Daft Punk\"},\"topicDetails\":{\"topicCategories\":[\"https://en.wikipedia.org/wiki/Electronic_music\"]}}]}"),
             _ => (HttpStatusCode.NotFound, "{}"),
         };
@@ -54,9 +62,13 @@ public class AccountApiTests : IDisposable
             s.RemoveAll<GoogleAuth>();
             s.RemoveAll<YouTubeData>();
             s.RemoveAll<Music>();
+            s.RemoveAll<AlbumLibrary>();
+            s.RemoveAll<RecentStore>();
             s.AddSingleton(auth);
             s.AddSingleton(new YouTubeData(google, auth));
             s.AddSingleton(sp => new Music(new HttpClient(music), sp.GetRequiredService<Options>()));
+            s.AddSingleton(sp => new AlbumLibrary(google, auth, sp.GetRequiredService<Music>(), sp.GetRequiredService<Options>()));
+            s.AddSingleton(new RecentStore(dir.Path));
         })).CreateClient();
         return (client, music);
     }
@@ -103,13 +115,19 @@ public class AccountApiTests : IDisposable
     {
         dir.SignedIn();
         var (client, music) = Client(configured: true);
+        var played = await client.PostAsync("/api/recent", Body("{\"kind\":\"track\",\"id\":\"IluRBvnYMoY\",\"title\":\"Give Life Back to Music\",\"subtitle\":\"Daft Punk\",\"image\":\"\"}"));
+        Assert.Equal(HttpStatusCode.NoContent, played.StatusCode);
         var home = await Json(await client.GetAsync("/api/home"));
         var shelves = home.GetProperty("shelves");
-        Assert.Equal(["Liked songs", "Your playlists", "Artists"], shelves.EnumerateArray().Select(s => s.GetProperty("title").GetString()));
-        Assert.Equal("LM", shelves[0].GetProperty("open").GetString());
-        Assert.Equal("liked", shelves[0].GetProperty("kind").GetString());
+        Assert.Equal(["Recently played", "Your playlists", "Saved albums", "Artists"], shelves.EnumerateArray().Select(s => s.GetProperty("title").GetString()));
+        Assert.Equal("recent", shelves[0].GetProperty("kind").GetString());
         Assert.Equal("IluRBvnYMoY", shelves[0].GetProperty("items")[0].GetProperty("track").GetProperty("id").GetString());
-        Assert.Empty(music.Requests);
+        Assert.Equal("LM", shelves[1].GetProperty("items")[0].GetProperty("id").GetString());
+        var album = shelves[2].GetProperty("items")[0];
+        Assert.Equal(("playlist", "OLAK5uy_saved000000000000000000000000000", "Discovery"),
+            (album.GetProperty("kind").GetString(), album.GetProperty("id").GetString(), album.GetProperty("title").GetString()));
+        // Only the album page lookup (anonymous) reaches the music fake: no anonymous feed.
+        Assert.All(music.Requests, r => Assert.Contains("VLOLAK5uy_saved", r.Body));
     }
 
     [Fact]
@@ -161,6 +179,41 @@ public class AccountApiTests : IDisposable
         Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/library")).StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/like/IluRBvnYMoY")).StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, (await client.PostAsync("/api/like/IluRBvnYMoY", Body("{\"rating\":\"like\"}"))).StatusCode);
+    }
+
+    [Fact]
+    public async Task Marks_route_answers_liked_and_in_playlist_ids()
+    {
+        dir.SignedIn();
+        var (client, _) = Client(configured: true);
+        var marks = await Json(await client.GetAsync("/api/marks?ids=IluRBvnYMoY,khnokW3Mw24,wU26xVT_vBU"));
+        Assert.Equal(["IluRBvnYMoY"], marks.GetProperty("liked").EnumerateArray().Select(e => e.GetString()));
+        Assert.Equal(["khnokW3Mw24"], marks.GetProperty("inPlaylist").EnumerateArray().Select(e => e.GetString()));
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.GetAsync("/api/marks?ids=not-an-id")).StatusCode);
+        var tooMany = string.Join(",", Enumerable.Range(0, 201).Select(i => "a" + i.ToString("D10")));
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.GetAsync("/api/marks?ids=" + tooMany)).StatusCode);
+    }
+
+    [Fact]
+    public async Task Marks_and_artist_likes_are_empty_when_not_signed_in()
+    {
+        var (client, _) = Client(configured: true);
+        var marks = await Json(await client.GetAsync("/api/marks?ids=IluRBvnYMoY"));
+        Assert.Equal(0, marks.GetProperty("liked").GetArrayLength());
+        var liked = await Json(await client.GetAsync("/api/artist/UCRr1xG_2WIDs18a6cIiCxeA/liked"));
+        Assert.Equal(0, liked.GetProperty("tracks").GetArrayLength());
+    }
+
+    [Fact]
+    public async Task Album_save_routes_validate_and_are_guarded()
+    {
+        dir.SignedIn();
+        var (client, _) = Client(configured: true);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.GetAsync("/api/album/VLnotanalbum/saved")).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsync("/api/album/MPREb_K8qWMWVqXGi/save", Body("{}"))).StatusCode);
+        var evil = new HttpRequestMessage(HttpMethod.Post, "/api/album/MPREb_K8qWMWVqXGi/save") { Content = Body("{\"saved\":true}") };
+        evil.Headers.Add("Origin", "https://evil.example");
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.SendAsync(evil)).StatusCode);
     }
 
     [Fact]

@@ -33,7 +33,7 @@ export interface Card {
 export interface Shelf {
   title: string
   items: Card[]
-  /** 'albums' | 'singles' | 'similar' on an artist page (albums = the full album list); 'liked' | 'playlists' | 'artists' on the signed-in home. */
+  /** 'albums' | 'singles' | 'similar' on an artist page (albums = the full album list); 'recent' | 'playlists' | 'albums' | 'artists' on the signed-in home. */
   kind?: string
   /** A collection id that opens the whole shelf (e.g. 'LM' for liked songs). */
   open?: string
@@ -67,6 +67,14 @@ export interface Collection {
   thumb: string
   artists: Ref[]
   tracks: Track[]
+  /** Albums: the OLAK... audio playlist YouTube Music saves to the library. */
+  audioPlaylistId?: string
+}
+
+/** GET /api/marks: which of the asked songs are liked, and which are in one of the account's playlists. */
+export interface Marks {
+  liked: string[]
+  inPlaylist: string[]
 }
 
 export interface ArtistPage {
@@ -265,6 +273,13 @@ export class Api {
   /** Tells the server playback of a track or collection started (the TV's Smart Hub tiles); see recent.ts. */
   recent(body: { kind: string; id: string; title: string; subtitle: string; image: string }) { return this.post<void>('/recent', body) }
   createPlaylist(title: string, videoId?: string) { return this.post<{ id: string }>('/playlists', { title, videoId }) }
+  /** Liked / in-a-playlist marks for up to 200 songs (empty when not signed in). */
+  marks(ids: string[]) { return this.get<Marks>('/marks?ids=' + ids.map(encodeURIComponent).join(',')) }
+  /** The account's liked songs by an artist (empty when not signed in). */
+  artistLiked(id: string) { return this.get<{ tracks: Track[] }>('/artist/' + encodeURIComponent(id) + '/liked') }
+  /** Whether an album is saved to the YouTube Music library (fails when YouTube refuses the TV client). */
+  albumSaved(id: string) { return this.get<{ saved: boolean }>('/album/' + encodeURIComponent(id) + '/saved') }
+  saveAlbum(id: string, saved: boolean) { return this.post<{ saved: boolean }>('/album/' + encodeURIComponent(id) + '/save', { saved }) }
 
   radio(seed: RadioSeed, continuation?: string): Promise<RadioResult> {
     const parts: string[] = []

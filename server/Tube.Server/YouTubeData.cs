@@ -21,12 +21,12 @@ public sealed partial class YouTubeData(HttpClient http, GoogleAuth auth, TimePr
     const int MaxLibraryItems = 500;
     const int MaxPlaylistItems = 1000;
     const int ContainsCheckLimit = 25;
-    internal const int HomeLiked = 30;
+    internal const int HomeRecent = 20;
     internal const string MusicCategory = "10";
 
     static readonly TimeSpan ListTtl = TimeSpan.FromSeconds(60);
 
-    readonly TtlCache<Card[]> playlists = new(4, clock);
+    readonly TtlCache<MyPlaylist[]> playlists = new(4, clock);
     readonly TtlCache<Track[]> liked = new(4, clock);
     readonly TtlCache<Card[]> subscriptions = new(4, clock);
     readonly TtlCache<Collection> collections = new(50, clock);
@@ -183,6 +183,16 @@ public sealed partial class YouTubeData(HttpClient http, GoogleAuth auth, TimePr
         return new Card("playlist", id, s.At("title").Str(), subtitle, Thumb(s.At("thumbnails")), null);
     }
 
+    /// <summary>An own playlist with its item count (-1 when Google gave none), for the marks index.</summary>
+    internal sealed record MyPlaylist(Card Card, int Count);
+
+    static MyPlaylist? MyPlaylistOf(JsonElement p)
+    {
+        if (PlaylistCard(p) is not { } card) return null;
+        var count = p.At("contentDetails", "itemCount");
+        return new MyPlaylist(card, count.ValueKind == JsonValueKind.Number && count.TryGetInt32(out var n) ? n : -1);
+    }
+
     /// <summary>An artist card (the channel's page) from a subscriptions.list item.</summary>
     internal static Card? SubscriptionCard(JsonElement sub)
     {
@@ -198,14 +208,14 @@ public sealed partial class YouTubeData(HttpClient http, GoogleAuth auth, TimePr
     /// <summary>Channel avatars (yt3.ggpht.com/...=s88-c-k-...) asked for at tile size.</summary>
     internal static string ChannelThumb(string url) => ChannelSize().Replace(url, "=s544-c-k-c0x00ffffff-no-rj");
 
-    static Card SongCard(Track t) =>
-        new("song", t.Id, t.Title, string.Join(", ", t.Artists.Select(a => a.Name)), t.Thumb, t);
 
     // ---- library -------------------------------------------------------------------------------------
 
     /// <summary>The account's own playlists (playlists.list mine=true), newest first as Google returns them.</summary>
-    public Task<Card[]> Playlists() => playlists.Get(Key("playlists"), async () =>
-        (await Pages("playlists?part=snippet,contentDetails&mine=true&maxResults=50", MaxLibraryItems, PlaylistCard)).ToArray(), _ => ListTtl);
+    public async Task<Card[]> Playlists() => (await Mine()).Select(p => p.Card).ToArray();
+
+    Task<MyPlaylist[]> Mine() => playlists.Get(Key("playlists"), async () =>
+        (await Pages("playlists?part=snippet,contentDetails&mine=true&maxResults=50", MaxLibraryItems, MyPlaylistOf)).ToArray(), _ => ListTtl);
 
     /// <summary>Liked videos that are music (category 10), from videos.list myRating=like.</summary>
     public Task<Track[]> Liked() => liked.Get(Key("liked"), async () =>
@@ -260,7 +270,7 @@ public sealed partial class YouTubeData(HttpClient http, GoogleAuth auth, TimePr
 
 
     /// <summary>A section that failed upstream is empty; account and quota errors are not swallowed.</summary>
-    static async Task<T[]> Section<T>(Task<T[]> t)
+    internal static async Task<T[]> Section<T>(Task<T[]> t)
     {
         try { return await t; }
         catch (Exception e) when (e is UpstreamException or GoogleException or HttpRequestException || e is TaskCanceledException) { return []; }
@@ -269,7 +279,7 @@ public sealed partial class YouTubeData(HttpClient http, GoogleAuth auth, TimePr
     internal const string LikedTitle = "Liked music";
 
     /// <summary>The "Liked music" tile that opens playlist LM (liked songs), first in the playlists.</summary>
-    static Card LikedCard(Track[] tracks) =>
+    internal static Card LikedCard(Track[] tracks) =>
         new("playlist", "LM", LikedTitle, tracks.Length == 1 ? "1 song" : $"{tracks.Length} songs", tracks.FirstOrDefault()?.Thumb ?? "", null);
 
     /// <summary>The library. Albums and history are not in the Data API, so they are always empty.</summary>
@@ -282,18 +292,35 @@ public sealed partial class YouTubeData(HttpClient http, GoogleAuth auth, TimePr
         return new LibraryResult([LikedCard(l.Result), .. p.Result], l.Result, [], a.Result, []);
     }
 
-    /// <summary>The signed-in home: liked songs (first 30, "Open" LM for all), the account's playlists, subscribed artists.</summary>
-    public async Task<HomeResult> Home()
+    /// <summary>
+    /// The signed-in home: Recently played (Tube's own recent plays, <paramref name="recent"/>), Your playlists
+    /// (Liked music first, as a playlist card), Saved albums (<paramref name="albums"/>, when the YouTube Music
+    /// library could be read) and the artists of the liked songs.
+    /// </summary>
+    public async Task<HomeResult> Home(Card[]? recent = null, Task<Card[]>? albums = null)
     {
         var p = Section(Playlists());
         var l = Section(Liked());
         var a = Section(Subscriptions());
-        await Task.WhenAll(p, l, a);
+        var s = albums is null ? Task.FromResult(Array.Empty<Card>()) : Section(albums);
+        await Task.WhenAll(p, l, a, s);
         var shelves = new List<Shelf>();
-        if (l.Result.Length > 0) shelves.Add(new Shelf("Liked songs", l.Result.Take(HomeLiked).Select(SongCard).ToArray(), "liked", "LM"));
-        if (p.Result.Length > 0) shelves.Add(new Shelf("Your playlists", p.Result, "playlists"));
+        if (recent is { Length: > 0 }) shelves.Add(new Shelf("Recently played", recent.Take(HomeRecent).ToArray(), "recent"));
+        Card[] lists = l.Result.Length > 0 ? [LikedCard(l.Result), .. p.Result] : p.Result;
+        if (lists.Length > 0) shelves.Add(new Shelf("Your playlists", lists, "playlists"));
+        if (s.Result.Length > 0) shelves.Add(new Shelf("Saved albums", s.Result, "albums"));
         if (a.Result.Length > 0) shelves.Add(new Shelf("Artists", a.Result, "artists"));
         return new HomeResult(shelves.ToArray());
+    }
+
+    /// <summary>
+    /// The liked songs (music only) by one artist: the artist page's channel id, or the same artist name
+    /// ("Soda Stereo - Topic", "SodaStereoVEVO" and "Soda Stereo" match, <see cref="NormName"/>).
+    /// </summary>
+    public async Task<Track[]> LikedBy(string artistId, string artistName)
+    {
+        var norm = NormName(artistName);
+        return (await Liked()).Where(t => t.Artists.Any(a => (a.Id.Length > 0 && a.Id == artistId) || (norm.Length > 0 && NormName(a.Name) == norm))).ToArray();
     }
 
     /// <summary>Liked music as a playlist page (ids LM / LL).</summary>
@@ -357,6 +384,7 @@ public sealed partial class YouTubeData(HttpClient http, GoogleAuth auth, TimePr
         if (!ValidRating(rating)) throw new ArgumentException("rating must be like, dislike or none");
         using (await Send(HttpMethod.Post, $"videos/rate?id={videoId}&rating={rating}", null)) { }
         ratings.Forget(Key(videoId));
+        MarkLiked(videoId, rating == "like");
         Changed();
     }
 
@@ -369,9 +397,11 @@ public sealed partial class YouTubeData(HttpClient http, GoogleAuth auth, TimePr
     public async Task<PlaylistOptions> AddablePlaylists(string videoId)
     {
         var mine = await Playlists();
+        // The marks index already knows what is in each playlist; ask Google only for the ones it does not.
+        var known = await KnownMembership(videoId);
         var check = mine.Length <= ContainsCheckLimit;
         var options = await Task.WhenAll(mine.Select(async p =>
-            new PlaylistOption(p.Id, p.Title, p.Thumb, check && await Contains(p.Id, videoId))));
+            new PlaylistOption(p.Id, p.Title, p.Thumb, known.TryGetValue(Bare(p.Id), out var has) ? has : check && await Contains(p.Id, videoId))));
         return new PlaylistOptions(options);
     }
 
@@ -400,6 +430,7 @@ public sealed partial class YouTubeData(HttpClient http, GoogleAuth auth, TimePr
         var bare = Bare(playlistId);
         using (await Send(HttpMethod.Post, "playlistItems?part=snippet", InsertBody(bare, videoId))) { }
         collections.Forget(Key("pl|" + bare));
+        MarkAdded(bare, videoId);
         Changed();
     }
 
@@ -410,6 +441,7 @@ public sealed partial class YouTubeData(HttpClient http, GoogleAuth auth, TimePr
         using (var doc = await Send(HttpMethod.Post, "playlists?part=snippet,status", CreateBody(title)))
             id = doc.RootElement.At("id").Str();
         if (id.Length == 0) throw new UpstreamException("YouTube did not create the playlist");
+        MarkCreated(id);
         Changed();
         if (videoId is not null) await AddToPlaylist(id, videoId);
         return id;

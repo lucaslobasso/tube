@@ -6,7 +6,7 @@ import { useApp, ScreenFrame } from '../app'
 import { Button, EmptyState, Icon, Loader, ShelfRow, ShelfSkeleton, TrackList, useAsync } from '../components'
 import { usePlayerState } from '../PlayerBar'
 
-/** The signed-in account's library: liked songs, playlists, artists (the server sends no albums or history). */
+/** The signed-in account's library: liked songs, playlists, saved albums, artists (the server sends no history). */
 export function LibraryScreen(props: { active: boolean }) {
   const { api, player, nav } = useApp()
   const s = usePlayerState()

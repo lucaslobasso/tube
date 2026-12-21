@@ -1,5 +1,8 @@
-import { useState } from 'preact/hooks'
-import type { ArtistPage } from '../../api'
+import { useRef, useState } from 'preact/hooks'
+import type { ArtistPage, Track } from '../../api'
+import { useAccount } from '../../account'
+import { LIKED_SHOWN, likedPreview } from '../../library'
+import { focusEl, keysMode } from '../focus'
 import { artistRecent, noteRecent } from '../../recent'
 import { useApp, ScreenFrame } from '../app'
 import { Art, Button, EmptyState, Icon, Loader, TabButton, Tabs, Tile, TrackList, useAsync } from '../components'
@@ -34,6 +37,7 @@ export function ArtistScreen(props: { active: boolean; id: string }) {
                 ) : null}
               </div>
             </header>
+            <ArtistLiked id={a.id} currentId={current ? current.id : undefined} first={!a.songs.length && !a.radio} />
             <ArtistTabs a={a} currentId={current ? current.id : undefined} />
             {!a.songs.length && !artistTabs(a.shelves, 0).length ? (
               <EmptyState icon="user" title="Nothing here yet" text="YouTube Music has no songs or albums listed for this artist.">
@@ -44,6 +48,40 @@ export function ArtistScreen(props: { active: boolean; id: string }) {
         )}
       </Loader>
     </ScreenFrame>
+  )
+}
+
+/**
+ * Your liked songs by this artist (signed in): the first few, and Show all. Hidden when there are none,
+ * when not signed in, or when the list cannot be read.
+ */
+function ArtistLiked(props: { id: string; currentId?: string; first?: boolean }) {
+  const { api, player } = useApp()
+  const signedIn = useAccount().state === 'signedIn'
+  const state = useAsync<Track[]>(() => (signedIn ? api.artistLiked(props.id).then((r) => r.tracks) : Promise.resolve([])), [api, props.id, signedIn])
+  const [all, setAll] = useState(false)
+  const box = useRef<HTMLElement>(null)
+  const tracks = state.data || []
+  // Show all removes its own button: the remote continues on the first newly shown song.
+  const showAll = () => {
+    setAll(true)
+    requestAnimationFrame(() => {
+      const rows = box.current ? box.current.querySelectorAll('.track') : null
+      if (keysMode() && rows && rows.length > LIKED_SHOWN) focusEl(rows[LIKED_SHOWN] as HTMLElement)
+    })
+  }
+  if (!tracks.length) return null
+  const { shown, more } = likedPreview(tracks, all)
+  return (
+    <section class="section" ref={box}>
+      <h2 class="section-title">Your liked songs</h2>
+      <TrackList tracks={shown} showArt showAlbum currentId={props.currentId} firstFocus={props.first} onPlay={(i) => player.play(tracks, i)} />
+      {more ? (
+        <div class="actions section-more">
+          <Button onClick={showAll}><Icon name="chevron-down" />{'Show all ' + tracks.length}</Button>
+        </div>
+      ) : null}
+    </section>
   )
 }
 

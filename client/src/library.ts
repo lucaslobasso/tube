@@ -30,5 +30,14 @@ export function uniqueTracks(tracks: Track[]): Track[] {
   return out
 }
 
+/** An artist page shows this many of your liked songs by the artist before "Show all". */
+export const LIKED_SHOWN = 5
+
+/** The liked songs to show on an artist page, and whether a "Show all" is needed. */
+export function likedPreview(tracks: Track[], all: boolean): { shown: Track[]; more: boolean } {
+  if (all || tracks.length <= LIKED_SHOWN) return { shown: tracks, more: false }
+  return { shown: tracks.slice(0, LIKED_SHOWN), more: true }
+}
+
 /** The id of the liked songs playlist (the full list, opened as a playlist page). */
 export const LIKED_PLAYLIST = 'LM'

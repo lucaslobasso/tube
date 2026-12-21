@@ -151,17 +151,89 @@ public class YouTubeDataTests : IDisposable
     }
 
     [Fact]
-    public async Task Signed_in_home_has_liked_songs_playlists_and_artists()
+    public async Task Signed_in_home_has_recently_played_playlists_with_liked_music_albums_and_artists()
     {
         var (yt, _) = Data(new FakeHttp(Library));
-        var home = await yt.Home();
-        Assert.Equal(["Liked songs", "Your playlists", "Artists"], home.Shelves.Select(s => s.Title));
-        Assert.Equal(["liked", "playlists", "artists"], home.Shelves.Select(s => s.Kind));
-        Assert.Equal("LM", home.Shelves[0].Open);
+        var recent = new[] { RecentStore.ToCard(new RecentEntry("track", "IluRBvnYMoY", "Give Life Back to Music", "Daft Punk", "", 1)) };
+        Card[] albums = [new Card("album", "MPREb_K8qWMWVqXGi", "Random Access Memories", "Daft Punk", "", null)];
+        var home = await yt.Home(recent, Task.FromResult(albums));
+        Assert.Equal(["Recently played", "Your playlists", "Saved albums", "Artists"], home.Shelves.Select(s => s.Title));
+        Assert.Equal(["recent", "playlists", "albums", "artists"], home.Shelves.Select(s => s.Kind));
         var song = home.Shelves[0].Items[0];
         Assert.Equal(("song", "IluRBvnYMoY", "Daft Punk"), (song.Kind, song.Id, song.Subtitle));
-        Assert.NotNull(song.Track);
-        Assert.Equal(["PLroadtrip", "PLchill"], home.Shelves[1].Items.Select(c => c.Id));
+        Assert.Equal("IluRBvnYMoY", song.Track?.Id);
+        // Liked music is a playlist card, first among the playlists.
+        Assert.Equal(["LM", "PLroadtrip", "PLchill"], home.Shelves[1].Items.Select(c => c.Id));
+        Assert.Equal(("playlist", "Liked music", "2 songs"), (home.Shelves[1].Items[0].Kind, home.Shelves[1].Items[0].Title, home.Shelves[1].Items[0].Subtitle));
+
+        // Nothing played yet and no saved albums (or YouTube refused them): those shelves are left out.
+        var bare = await yt.Home([], Task.FromException<Card[]>(new UpstreamException("400")));
+        Assert.Equal(["Your playlists", "Artists"], bare.Shelves.Select(s => s.Title));
+    }
+
+    [Fact]
+    public async Task Liked_by_artist_matches_the_channel_or_the_same_name()
+    {
+        var (yt, _) = Data(new FakeHttp(Library));
+        // "Daft Punk - Topic" and "DaftPunkVEVO" both count for the artist page named "Daft Punk".
+        Assert.Equal(["IluRBvnYMoY", "khnokW3Mw24"], (await yt.LikedBy("UCother00000000000000", "Daft Punk")).Select(t => t.Id));
+        Assert.Equal(["khnokW3Mw24"], (await yt.LikedBy("UCvevo000000000000000", "Someone else")).Select(t => t.Id));
+        Assert.Empty(await yt.LikedBy("UCnobody0000000000000", "Nobody"));
+    }
+
+    /// <summary>Library plus playlistItems (part=contentDetails, no videoId) for the marks index.</summary>
+    static (HttpStatusCode, string) WithItems(FakeHttp.Req r)
+    {
+        if (r.Method == "GET" && r.Path.EndsWith("/playlistItems") && r.Query("videoId") == "")
+            return r.Query("playlistId") switch
+            {
+                "PLroadtrip" => (HttpStatusCode.OK, List("playlistItem", null, "{\"contentDetails\":{\"videoId\":\"wU26xVT_vBU\"}}")),
+                "PLchill" => (HttpStatusCode.OK, List("playlistItem", null, "{\"contentDetails\":{\"videoId\":\"khnokW3Mw24\"}}")),
+                _ => (HttpStatusCode.NotFound, "{}"),
+            };
+        if (r.Method == "POST" && r.Uri.Host != "oauth2.googleapis.com")
+            return r.Path.EndsWith("/playlists") ? (HttpStatusCode.OK, "{\"id\":\"PLnew\"}") : (HttpStatusCode.OK, "{}");
+        return Library(r);
+    }
+
+    [Fact]
+    public async Task Marks_say_which_songs_are_liked_or_in_a_playlist()
+    {
+        var http = new FakeHttp(WithItems);
+        var (yt, _) = Data(http);
+        var m = await yt.Marks(["IluRBvnYMoY", "khnokW3Mw24", "wU26xVT_vBU", "zzzzzzzzzzz"]);
+        // All liked videos count (also the cooking video, category 26: it is liked too); ids only (part=id).
+        Assert.Equal(["IluRBvnYMoY", "khnokW3Mw24"], m.Liked);
+        Assert.Equal(["khnokW3Mw24", "wU26xVT_vBU"], m.InPlaylist);
+        Assert.Contains(http.To("myRating=like"), r => r.Query("part") == "id");
+        Assert.Equal(2, http.To("/playlistItems").Count);
+
+        // Cached: a second query costs nothing.
+        await yt.Marks(["IluRBvnYMoY"]);
+        Assert.Equal(2, http.To("/playlistItems").Count);
+
+        // Likes and additions made through Tube show at once.
+        await yt.Rate("IluRBvnYMoY", "none");
+        await yt.AddToPlaylist("VLPLchill", "zzzzzzzzzzz");
+        m = await yt.Marks(["IluRBvnYMoY", "zzzzzzzzzzz"]);
+        Assert.Empty(m.Liked);
+        Assert.Equal(["zzzzzzzzzzz"], m.InPlaylist);
+    }
+
+    [Fact]
+    public async Task Marks_rebuild_when_stale_and_keep_unchanged_playlists()
+    {
+        var http = new FakeHttp(WithItems);
+        var (yt, _) = Data(http);
+        await yt.Marks(["IluRBvnYMoY"]);
+        var likedCalls = http.To("myRating=like").Count;
+        clock.Now += YouTubeData.MarksTtl + TimeSpan.FromMinutes(1);
+        await yt.Marks(["IluRBvnYMoY"]); // stale: served, rebuilt in the background
+        for (var i = 0; i < 100 && http.To("myRating=like").Count == likedCalls; i++) await Task.Delay(20);
+        await Task.Delay(50);
+        Assert.True(http.To("myRating=like").Count > likedCalls);
+        // Item counts did not change, so no playlist was read again.
+        Assert.Equal(2, http.To("/playlistItems").Count);
     }
 
     [Fact]
@@ -324,20 +396,32 @@ public class YouTubeDataTests : IDisposable
     }
 
     [Fact]
-    public async Task Addable_playlists_check_contains_for_small_libraries()
+    public async Task Addable_playlists_say_where_the_song_already_is_from_the_marks_index()
+    {
+        var http = new FakeHttp(WithItems);
+        var (yt, _) = Data(http);
+        var options = (await yt.AddablePlaylists("wU26xVT_vBU")).Playlists;
+        Assert.Equal(["PLroadtrip", "PLchill"], options.Select(o => o.Id));
+        Assert.True(options[0].Contains);
+        Assert.False(options[1].Contains);
+        Assert.DoesNotContain(http.To("/playlistItems"), r => r.Query("videoId") != "");
+    }
+
+    [Fact]
+    public async Task Addable_playlists_check_contains_per_playlist_when_the_index_cannot_be_read()
     {
         var http = new FakeHttp(r =>
         {
             if (r.Path.EndsWith("/playlistItems"))
-                return (HttpStatusCode.OK, r.Query("playlistId") == "PLroadtrip" ? List("playlistItem", null, "{\"id\":\"pli\"}") : List("playlistItem", null));
+                return r.Query("videoId") == ""
+                    ? (HttpStatusCode.InternalServerError, "{}")
+                    : (HttpStatusCode.OK, r.Query("playlistId") == "PLroadtrip" ? List("playlistItem", null, "{\"id\":\"pli\"}") : List("playlistItem", null));
             return Library(r);
         });
         var (yt, _) = Data(http);
         var options = (await yt.AddablePlaylists("IluRBvnYMoY")).Playlists;
-        Assert.Equal(["PLroadtrip", "PLchill"], options.Select(o => o.Id));
         Assert.True(options[0].Contains);
         Assert.False(options[1].Contains);
-        Assert.All(http.To("/playlistItems"), r => Assert.Equal("IluRBvnYMoY", r.Query("videoId")));
     }
 
     [Theory]

@@ -1,6 +1,7 @@
 import { shuffled } from '../../queue'
 import { LIKED_PLAYLIST, ROWS_SHOWN, librarySections, uniqueTracks } from '../../library'
 import { useAccount } from '../../account'
+import { noteRecent } from '../../recent'
 import { useApp, ScreenFrame } from '../app'
 import { Button, EmptyState, Icon, Loader, ShelfRow, ShelfSkeleton, TrackList, useAsync } from '../components'
 import { usePlayerState } from '../PlayerBar'
@@ -27,6 +28,10 @@ export function LibraryScreen(props: { active: boolean }) {
               </EmptyState>
             )
           }
+          const playLiked = (n: number, shuffle: boolean) => {
+            player.play(shuffle ? shuffled(lib.liked) : lib.liked, n)
+            noteRecent(api, { kind: 'playlist', id: LIKED_PLAYLIST, title: 'Liked music', subtitle: lib.liked.length + ' songs', image: lib.liked[0] ? lib.liked[0].thumb : '' })
+          }
           const history = uniqueTracks(lib.history).slice(0, ROWS_SHOWN)
           return (
             <>
@@ -38,11 +43,11 @@ export function LibraryScreen(props: { active: boolean }) {
                     <section class="section" key={sec}>
                       <h2 class="section-title">Liked songs</h2>
                       <div class="actions section-actions">
-                        <Button primary first={first} onClick={() => player.play(lib.liked, 0)}><Icon name="play" />Play</Button>
-                        <Button class="btn-secondary" onClick={() => player.play(shuffled(lib.liked), 0)}><Icon name="shuffle" />Shuffle</Button>
+                        <Button primary first={first} onClick={() => playLiked(0, false)}><Icon name="play" />Play</Button>
+                        <Button class="btn-secondary" onClick={() => playLiked(0, true)}><Icon name="shuffle" />Shuffle</Button>
                         <Button onClick={() => nav.push({ name: 'playlist', id: LIKED_PLAYLIST })}><Icon name="list-view" />All liked songs</Button>
                       </div>
-                      <TrackList tracks={shown} showArt showAlbum currentId={currentId} onPlay={(n) => player.play(lib.liked, n)} />
+                      <TrackList tracks={shown} showArt showAlbum currentId={currentId} onPlay={(n) => playLiked(n, false)} />
                     </section>
                   )
                 }

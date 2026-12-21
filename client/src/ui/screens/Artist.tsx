@@ -1,5 +1,6 @@
 import { useState } from 'preact/hooks'
 import type { ArtistPage } from '../../api'
+import { artistRecent, noteRecent } from '../../recent'
 import { useApp, ScreenFrame } from '../app'
 import { Art, Button, EmptyState, Icon, Loader, TabButton, Tabs, Tile, TrackList, useAsync } from '../components'
 import { ARTIST_TAB_LABELS, artistTabs, type ArtistTabId } from '../artistTabs'
@@ -24,10 +25,10 @@ export function ArtistScreen(props: { active: boolean; id: string }) {
                 {a.songs.length || a.radio ? (
                   <div class="actions hero-actions">
                     {a.songs.length
-                      ? <Button primary first onClick={() => player.play(a.songs, 0, a.radio ? { list: a.radio.playlistId } : undefined)}><Icon name="play" />Play</Button>
+                      ? <Button primary first onClick={() => { player.play(a.songs, 0, a.radio ? { list: a.radio.playlistId } : undefined); noteRecent(api, artistRecent(a)) }}><Icon name="play" />Play</Button>
                       : null}
                     {a.radio
-                      ? <Button primary={!a.songs.length} first={!a.songs.length} onClick={() => player.startRadio({ id: a.radio!.videoId, list: a.radio!.playlistId })}><Icon name="radio" />Radio</Button>
+                      ? <Button primary={!a.songs.length} first={!a.songs.length} onClick={() => { player.startRadio({ id: a.radio!.videoId, list: a.radio!.playlistId }); noteRecent(api, artistRecent(a)) }}><Icon name="radio" />Radio</Button>
                       : null}
                   </div>
                 ) : null}

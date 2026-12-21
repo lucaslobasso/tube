@@ -5,6 +5,7 @@ import type { Api, RadioSeed, Track } from './api'
 import { artPx, isLow } from './low'
 import { rlog } from './ui/transit/src/shell/remote-log'
 import { postToHost } from './platform'
+import { noteRecent, trackRecent } from './recent'
 import { appendUnique, needsMore, nextIndex, prevIndex, shuffleUpcoming } from './queue'
 import type { Repeat } from './queue'
 import { loadVol, saveVol } from './store'
@@ -123,6 +124,7 @@ export class Player {
 
   /** Plays one song now and builds its radio. */
   playSong(track: Track): void {
+    noteRecent(this.api, trackRecent(track))
     this.play([track], 0, { id: track.id })
   }
 

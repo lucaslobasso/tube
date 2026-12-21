@@ -91,4 +91,6 @@ public sealed record ErrorResponse(string Error);
 [JsonSerializable(typeof(CreatedPlaylist))]
 [JsonSerializable(typeof(AccountInfo))]
 [JsonSerializable(typeof(GoogleToken))]
+[JsonSerializable(typeof(RecentBody))]
+[JsonSerializable(typeof(RecentFile))]
 public partial class TubeJson : JsonSerializerContext;

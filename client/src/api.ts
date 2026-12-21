@@ -262,6 +262,8 @@ export class Api {
   /** The playlists the account can add `videoId` to. */
   myPlaylists(videoId: string) { return this.get<{ playlists: PlaylistOption[] }>('/my-playlists?id=' + encodeURIComponent(videoId)) }
   addToPlaylist(playlistId: string, videoId: string) { return this.post<void>('/playlist/' + encodeURIComponent(playlistId) + '/add', { videoId }) }
+  /** Tells the server playback of a track or collection started (the TV's Smart Hub tiles); see recent.ts. */
+  recent(body: { kind: string; id: string; title: string; subtitle: string; image: string }) { return this.post<void>('/recent', body) }
   createPlaylist(title: string, videoId?: string) { return this.post<{ id: string }>('/playlists', { title, videoId }) }
 
   radio(seed: RadioSeed, continuation?: string): Promise<RadioResult> {

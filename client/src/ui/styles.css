@@ -309,6 +309,7 @@ html:not(.tv) .now { padding-bottom: var(--player-h); }
   html:not(.tv) .bar-end { display: none; }
   html:not(.tv) .bar-row { padding-right: var(--s3); }
   html:not(.tv) .bar-ctl { margin: 0 0 0 var(--s3); }
+  html:not(.tv) .now-volume { display: none; }
 }
 
 /* ---- phones ----------------------------------------------------------------------------------- */
@@ -321,6 +322,7 @@ html:not(.tv) .now { padding-bottom: var(--player-h); }
   html:not(.tv) .hero-title { font-size: var(--fs-xl); }
   html:not(.tv) .bar-art { width: 4.4rem; height: 4.4rem; margin-right: var(--s2); }
   html:not(.tv) .bar-prev { display: none; }
+  html:not(.tv) .bar-add { display: none; }
   html:not(.tv) .bar-ctl { margin-left: var(--s1); }
   html:not(.tv) .now-art { width: 24rem; height: 24rem; }
   html:not(.tv) .panel { padding: var(--s3) var(--s4) var(--s4); }
@@ -337,6 +339,16 @@ html:not(.tv) .now { padding-bottom: var(--player-h); }
 .track-more { flex: none; margin-left: var(--s2); }
 .list-item:focus .track-more .icon { color: var(--on-accent); }
 .now-actions { margin-top: var(--s1); }
+/* Now playing hides the player bar (it would only repeat the page): the stage takes its height and the
+   volume, the one bar control the page lacks, sits under the actions (wide screens, not the TV). */
+.app-shell.now-open { --player-h: 0px; }
+.now-volume { display: flex; justify-content: center; margin-top: var(--s2); }
+/* Song-row marks: liked (heart) and in one of your playlists (list), quiet next to the duration. */
+.track-marks { display: flex; align-items: center; flex: none; margin-left: var(--s2); color: var(--muted); }
+.track-marks .icon { width: 1.3rem; height: 1.3rem; margin-left: var(--s1); }
+.track-marks .mark-liked { color: var(--accent); }
+.list-item:focus .track-marks, .list-item:focus .track-marks .mark-liked { color: var(--on-accent); }
+.section-more { margin-top: var(--s2); }
 .section-actions { margin-bottom: var(--s3); }
 .sheet-row.is-on > .icon { color: var(--accent); }
 .sheet-row.is-on:focus > .icon { color: var(--on-accent); }

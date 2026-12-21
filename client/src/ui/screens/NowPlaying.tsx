@@ -4,9 +4,10 @@ import { artistNames } from '../../player'
 import { useApp, ScreenFrame } from '../app'
 import { Art, Button, EmptyState, ErrorText, Icon, Loader, TabButton, Tabs, Tile, TrackList, useAsync } from '../components'
 import { albumsShelf } from '../artistTabs'
-import { Ctl, PlayButton, SeekBar, usePlayerState } from '../PlayerBar'
+import { Ctl, LikeButton, PlayButton, SeekBar, Volume, usePlayerState } from '../PlayerBar'
 import { useAccount, useRating } from '../../account'
-import { DISLIKE_ICON, LIKE_ICON, LIKED_ICON, openPlaylistPicker, openTrackMenu, useRate } from '../overlays'
+import { isTizen } from '../../platform'
+import { DISLIKE_ICON, openPlaylistPicker, useRate } from '../overlays'
 
 type Tab = 'next' | 'lyrics' | 'album' | 'artist'
 
@@ -69,12 +70,13 @@ export function NowPlaying(props: { active: boolean }) {
           </div>
           {signedIn ? (
             <div class="now-ctl now-actions">
-              <Ctl icon={rating === 'like' ? LIKED_ICON : LIKE_ICON} title={rating === 'like' ? 'Liked (press to undo)' : 'Like'} on={rating === 'like'} onClick={() => doRate(t.id, 'like')} />
-              <Ctl icon={DISLIKE_ICON} title={rating === 'dislike' ? 'Disliked (press to undo)' : 'Dislike'} on={rating === 'dislike'} onClick={() => doRate(t.id, 'dislike')} />
               <Ctl icon="playlist-add" title="Add to playlist" onClick={() => openPlaylistPicker(t)} />
-              <Ctl icon="more-vertical" title="More" onClick={() => openTrackMenu(t)} />
+              <Ctl icon={DISLIKE_ICON} title={rating === 'dislike' ? 'Disliked (press to undo)' : 'Dislike'} on={rating === 'dislike'} onClick={() => doRate(t.id, 'dislike')} />
+              <LikeButton track={t} />
             </div>
           ) : null}
+          {/* The player bar hides on this page; its volume (not on the TV) lives here meanwhile. */}
+          {isTizen ? null : <div class="now-volume"><Volume active={props.active} /></div>}
         </div>
       </div>
       <section class="now-queue glass">

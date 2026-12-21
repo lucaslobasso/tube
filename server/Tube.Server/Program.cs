@@ -28,6 +28,8 @@ var google = new Lazy<HttpClient>(() => new HttpClient(new SocketsHttpHandler { 
 { Timeout = TimeSpan.FromSeconds(15) });
 builder.Services.AddSingleton(_ => new GoogleAuth(opts.GoogleClientId, opts.GoogleClientSecret, opts.DataDir, google.Value));
 builder.Services.AddSingleton(sp => new YouTubeData(google.Value, sp.GetRequiredService<GoogleAuth>()));
+// Saved albums: YouTube Music's internal API as YouTube's TV client (the only client that takes OAuth tokens now).
+builder.Services.AddSingleton(sp => new AlbumLibrary(google.Value, sp.GetRequiredService<GoogleAuth>(), sp.GetRequiredService<Music>(), sp.GetRequiredService<Options>()));
 if (opts.ResolverUrl is not null) builder.Services.AddSingleton(new RemoteResolver(opts.ResolverUrl, opts.ResolverToken));
 builder.Services.AddSingleton(sp => new RecentStore(sp.GetRequiredService<Options>().DataDir));
 builder.Services.AddSingleton(new Images(new HttpClient(new SocketsHttpHandler { PooledConnectionLifetime = TimeSpan.FromMinutes(10) })
@@ -116,11 +118,15 @@ api.MapGet("/info", async Task<IResult> (HttpContext ctx, GoogleAuth g) =>
 
 // Home: without Google sign-in configured, the anonymous YouTube Music feed. With it configured,
 // the account's own music when signed in, and nothing otherwise (the client shows a sign-in prompt).
-api.MapGet("/home", (Music m, YouTubeData yt) => Guard(async () =>
+api.MapGet("/home", (HttpContext ctx, Music m, YouTubeData yt, RecentStore recent, AlbumLibrary albums) => Guard(async () =>
 {
     if (!yt.Auth.LoginAvailable) return Results.Json(await m.Home(), TubeJson.Default.HomeResult);
     if (!yt.Auth.SignedIn) return Results.Json(new HomeResult([]), TubeJson.Default.HomeResult);
-    return Results.Json(await yt.Home(), TubeJson.Default.HomeResult);
+    // Recently played = Tube's own recent plays (the Data API has no history). The device key (TV, Windows app)
+    // sees everybody's, like the Smart Hub tiles; a PIN user only their own.
+    var user = TransitAuth.CurrentUser(ctx);
+    var played = recent.List(user == "device" ? null : RecentStore.Bucket(user)).Select(RecentStore.ToCard).ToArray();
+    return Results.Json(await yt.Home(played, albums.Albums()), TubeJson.Default.HomeResult);
 }));
 
 api.MapGet("/search", (Music m, string? q) => Guard(async () =>
@@ -235,7 +241,47 @@ api.MapPost("/account/logout", (HttpContext ctx, GoogleAuth g) => Guard(async ()
     return Results.Json(await g.Logout(CancellationToken.None), TubeJson.Default.AccountInfo);
 }));
 
-api.MapGet("/library", (YouTubeData yt) => Guard(async () => Results.Json(await yt.Library(), TubeJson.Default.LibraryResult)));
+api.MapGet("/library", (YouTubeData yt, AlbumLibrary albums) => Guard(async () =>
+{
+    var saved = YouTubeData.Section(albums.Albums());
+    var lib = await yt.Library();
+    return Results.Json(lib with { Albums = await saved }, TubeJson.Default.LibraryResult);
+}));
+
+// Liked / in-a-playlist marks for song rows: ?ids=a,b,c (at most 200). Empty when not signed in.
+api.MapGet("/marks", (YouTubeData yt, string? ids) => Guard(async () =>
+{
+    var list = (ids ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Distinct().ToArray();
+    if (list.Length > YouTubeData.MaxMarkQuery || list.Any(id => !Ids.Video(id))) return Bad("ids must be up to 200 video ids");
+    if (!yt.Auth.SignedIn || list.Length == 0) return Results.Json(new MarksResult([], []), TubeJson.Default.MarksResult);
+    return Results.Json(await yt.Marks(list), TubeJson.Default.MarksResult);
+}));
+
+// The account's liked songs by an artist (artist page). Empty when not signed in.
+api.MapGet("/artist/{id}/liked", (Music m, YouTubeData yt, string id) => Guard(async () =>
+{
+    if (!Ids.Browse(id)) return Bad("invalid artist id");
+    if (!yt.Auth.SignedIn) return Results.Json(new TrackListResult([]), TubeJson.Default.TrackListResult);
+    var page = await m.Artist(id);
+    return Results.Json(new TrackListResult(await yt.LikedBy(id, page.Name)), TubeJson.Default.TrackListResult);
+}));
+
+// Saved albums (YouTube Music library). 401 when not signed in; 502 when YouTube refuses the TV client.
+api.MapGet("/album/{id}/saved", (AlbumLibrary albums, string id) => Guard(async () =>
+{
+    if (!Ids.Browse(id) || !id.StartsWith("MPREb", StringComparison.Ordinal)) return Bad("invalid album id");
+    return Results.Json(new SavedBody(await albums.IsSaved(id)), TubeJson.Default.SavedBody);
+}));
+
+api.MapPost("/album/{id}/save", (HttpContext ctx, AlbumLibrary albums, string id) => Guard(async () =>
+{
+    if (!Ids.Browse(id) || !id.StartsWith("MPREb", StringComparison.Ordinal)) return Bad("invalid album id");
+    if (Post.Refused(ctx) is { } refused) return refused;
+    var body = await Post.Read(ctx, TubeJson.Default.SavedBody);
+    if (body?.Saved is not { } save) return Bad("saved (true or false) is required");
+    await albums.Save(id, save);
+    return Results.Json(new SavedBody(save), TubeJson.Default.SavedBody);
+}));
 
 api.MapGet("/like/{id}", (YouTubeData yt, string id) => Guard(async () =>
 {

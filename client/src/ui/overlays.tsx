@@ -7,6 +7,7 @@ import type { ComponentChildren, VNode } from 'preact'
 import type { PlaylistOption, Track } from '../api'
 import { rate, useAccount, useRating } from '../account'
 import { artistNames } from '../player'
+import { markInPlaylist } from '../marks'
 import { focusInside, useApp, useKeys } from './app'
 import { Art, Button, ErrorText, Icon, Loader, Spinner, TextField, useAsync } from './components'
 import type { IconName } from './components'
@@ -223,6 +224,7 @@ function PlaylistPicker(props: { track: Track }) {
     }
     setBusy(true)
     api.addToPlaylist(p.id, t.id).then(() => {
+      markInPlaylist(t.id)
       closeSheet()
       showToast('Added to ' + p.title)
     }, (e: Error) => {
@@ -236,6 +238,7 @@ function PlaylistPicker(props: { track: Track }) {
     if (!name || busy) return
     setBusy(true)
     api.createPlaylist(name, t.id).then(() => {
+      markInPlaylist(t.id)
       closeSheet()
       showToast('Created ' + name)
     }, (e: Error) => {

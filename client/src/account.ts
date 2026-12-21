@@ -122,6 +122,15 @@ export function setRating(id: string, r: Rating): void {
   for (const fn of ratingListeners.slice()) fn()
 }
 
+/** Called whenever a rating changes (marks on song rows follow likes). */
+export function onRatingChange(fn: () => void): () => void {
+  ratingListeners.push(fn)
+  return () => {
+    const i = ratingListeners.indexOf(fn)
+    if (i >= 0) ratingListeners.splice(i, 1)
+  }
+}
+
 /** The rating of `id` as component state: known locally, or asked once from the server via `load`. */
 export function useRating(id: string | undefined, load: (id: string) => Promise<Rating>): Rating | undefined {
   const [, bump] = useState(0)

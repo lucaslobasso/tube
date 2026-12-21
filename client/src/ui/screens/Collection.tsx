@@ -1,4 +1,7 @@
+import { useState } from 'preact/hooks'
 import { shuffled } from '../../queue'
+import { useAccount } from '../../account'
+import { showToast } from '../overlays'
 import { collectionRecent, noteRecent } from '../../recent'
 import type { Track } from '../../api'
 import { useApp, ScreenFrame } from '../app'
@@ -42,6 +45,7 @@ export function CollectionScreen(props: { active: boolean; kind: 'album' | 'play
                   <div class="actions hero-actions">
                     <Button primary first onClick={() => play(c.tracks, 0)}><Icon name="play" />Play</Button>
                     <Button class="btn-secondary" onClick={() => play(shuffled(c.tracks), 0)}><Icon name="shuffle" />Shuffle</Button>
+                    {c.kind === 'album' ? <SaveAlbum id={c.id} title={c.title} /> : null}
                   </div>
                 ) : null}
               </div>
@@ -68,5 +72,38 @@ export function CollectionScreen(props: { active: boolean; kind: 'album' | 'play
         }}
       </Loader>
     </ScreenFrame>
+  )
+}
+
+/**
+ * Save to library / Saved (signed in, albums only). Shown only once the server could tell whether the album
+ * is saved: when YouTube refuses the TV client that saved albums need, the button stays away.
+ */
+function SaveAlbum(props: { id: string; title: string }) {
+  const { api } = useApp()
+  const signedIn = useAccount().state === 'signedIn'
+  const state = useAsync(() => (signedIn ? api.albumSaved(props.id).then((r) => r.saved) : Promise.reject(new Error('not signed in'))), [api, props.id, signedIn])
+  const [local, setLocal] = useState<boolean | null>(null)
+  const [busy, setBusy] = useState(false)
+  if (!signedIn || state.data === undefined) return null
+  const saved = local === null ? state.data : local
+  const toggle = () => {
+    if (busy) return
+    const next = !saved
+    setBusy(true)
+    setLocal(next)
+    api.saveAlbum(props.id, next).then(() => {
+      setBusy(false)
+      showToast(next ? 'Saved ' + props.title + ' to your library' : 'Removed ' + props.title + ' from your library')
+    }, (e: Error) => {
+      setBusy(false)
+      setLocal(saved)
+      showToast(e.message || 'Could not change your library', true)
+    })
+  }
+  return (
+    <Button class={'btn-secondary' + (saved ? ' is-saved' : '')} title={saved ? 'Remove from library' : 'Save to library'} onClick={toggle}>
+      <Icon name={saved ? 'bookmark-filled' : 'bookmark'} />{saved ? 'Saved' : 'Save'}
+    </Button>
   )
 }

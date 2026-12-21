@@ -4,10 +4,13 @@ import { useEffect, useRef, useState } from 'preact/hooks'
 import { isTizen } from '../platform'
 import { artistNames } from '../player'
 import type { Player, PlayerState } from '../player'
+import type { Track } from '../api'
+import { useAccount, useRating } from '../account'
 import { useApp, useKeys } from './app'
 import { Art, ErrorText, Icon, clock } from './components'
 import type { IconName } from './components'
 import { focused } from './focus'
+import { LIKE_ICON, LIKED_ICON, openPlaylistPicker, useRate } from './overlays'
 
 export function usePlayerState(): PlayerState {
   const { player } = useApp()
@@ -142,7 +145,7 @@ function volumeIcon(v: number): IconName {
 }
 
 /** Volume: a focusable slider (Left / Right by 5%), and a mute toggle. Not on the TV (its own volume rules). */
-function Volume(props: { active: boolean }) {
+export function Volume(props: { active: boolean }) {
   const { player } = useApp()
   const a = player.audio
   const [v, setV] = useState(player.volume)
@@ -221,6 +224,19 @@ export function Ctl(props: { icon: IconName; title: string; onClick(): void; on?
   )
 }
 
+/** Like / Unlike for the playing song (signed in). Shared by the bar and Now playing. */
+export function LikeButton(props: { track: Track | null; disabled?: boolean }) {
+  const { api } = useApp()
+  const t = props.track
+  const rating = useRating(t ? t.id : undefined, (id) => api.likeStatus(id).then((r) => r.rating))
+  const doRate = useRate()
+  const on = rating === 'like'
+  return (
+    <Ctl icon={on ? LIKED_ICON : LIKE_ICON} title={on ? 'Liked (press to undo)' : 'Like'} on={on} disabled={props.disabled || !t}
+      onClick={() => { if (t) doRate(t.id, 'like') }} />
+  )
+}
+
 // ---- the bar ----------------------------------------------------------------------------
 
 /**
@@ -232,6 +248,8 @@ export function PlayerBar() {
   const s = usePlayerState()
   const t = s.index >= 0 ? s.tracks[s.index] : null
   const empty = !t
+  // Signed in: Add to playlist left of Previous, Like right of Next.
+  const signedIn = useAccount().state === 'signedIn'
   return (
     <footer class={'bar glass-bar' + (empty ? ' bar-empty' : '')} aria-label="Player">
       {empty ? <div class="bar-progress" /> : <BarProgress />}
@@ -254,9 +272,11 @@ export function PlayerBar() {
           </div>
         )}
         <div class="bar-ctl">
+          {signedIn ? <span class="bar-add"><Ctl icon="playlist-add" title="Add to playlist" disabled={empty} onClick={() => { if (t) openPlaylistPicker(t) }} /></span> : null}
           <span class="bar-prev"><Ctl icon="skip-previous" title="Previous" disabled={empty} onClick={() => player.prev()} /></span>
           <PlayButton s={s} disabled={empty && !s.loading} />
           <Ctl icon="skip-next" title="Next" disabled={empty} onClick={() => player.next()} />
+          {signedIn ? <LikeButton track={t} disabled={empty} /> : null}
         </div>
         <div class="bar-end">
           {isTizen || empty ? null : <Volume active />}

@@ -295,8 +295,20 @@ public static partial class Parse
         // "related playlists", which is not wanted here.
         var cont = ContinuationItem(shelf.At("contents"));
         if (cont.Length == 0) cont = shelf.At("continuations", 0, "nextContinuationData", "continuation").Str();
-        return (new Collection(isAlbum ? "album" : "playlist", browseId, title, subtitle, thumb, artists.ToArray(), tracks.ToArray()),
-            cont.Length > 0 ? cont : null);
+        return (new Collection(isAlbum ? "album" : "playlist", browseId, title, subtitle, thumb, artists.ToArray(), tracks.ToArray(),
+            isAlbum ? AudioPlaylistId(header) : null), cont.Length > 0 ? cont : null);
+    }
+
+    /// <summary>An album header's audio playlist (OLAK...), from its Play button; null when missing.</summary>
+    static string? AudioPlaylistId(JsonElement header)
+    {
+        foreach (var b in header.At("buttons").Items())
+        {
+            var id = b.At("musicPlayButtonRenderer", "playNavigationEndpoint", "watchPlaylistEndpoint", "playlistId").Str();
+            if (id.Length == 0) id = b.At("musicPlayButtonRenderer", "playNavigationEndpoint", "watchEndpoint", "playlistId").Str();
+            if (id.StartsWith("OLAK", StringComparison.Ordinal) && Ids.Browse(id)) return id;
+        }
+        return null;
     }
 
     /// <summary>More playlist tracks, from a browse continuation. Shapes differ by API version, so both are tried.</summary>

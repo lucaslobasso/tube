@@ -15,6 +15,17 @@ public class ParseTests
     }
 
     [Fact]
+    public void Album_audio_playlist_page_links_tracks_to_the_album()
+    {
+        // album_playlist: the anonymous browse of VLOLAK... (captured 2026-12-21), how saved albums find their album page.
+        var (page, _) = Parse.Collection(Load("album_playlist"), "VLOLAK5uy_kNhM2yaBTOVwrcZJepB1C9P3-n5_Sfy5c");
+        Assert.Equal("playlist", page.Kind);
+        Assert.Null(page.AudioPlaylistId);
+        Assert.NotEmpty(page.Tracks);
+        Assert.Equal("MPREb_K8qWMWVqXGi", page.Tracks[0].Album?.Id);
+    }
+
+    [Fact]
     public void Search_songs_have_ids_artists_album_and_duration()
     {
         var songs = Parse.SearchItems(Load("s_songs")).Select(c => c.Track).OfType<Track>().ToList();
@@ -57,6 +68,8 @@ public class ParseTests
         Assert.Equal(4 * 60 + 36, first.Duration);
         Assert.Equal(album.Thumb, first.Thumb);
         Assert.Equal("MPREb_K8qWMWVqXGi", first.Album?.Id);
+        // What "Save to library" saves: the album's audio playlist, from the header's Play button.
+        Assert.Equal("OLAK5uy_kNhM2yaBTOVwrcZJepB1C9P3-n5_Sfy5c", album.AudioPlaylistId);
         Assert.All(album.Tracks, t => Assert.NotEmpty(t.Artists));
     }
 

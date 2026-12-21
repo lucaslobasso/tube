@@ -47,6 +47,9 @@ public sealed class TtlCache<T>(int maxEntries, TimeProvider? clock = null)
 
     public void Forget(string key) => map.TryRemove(key, out _);
 
+    /// <summary>Stores a value known without fetching (e.g. after a write).</summary>
+    public void Set(string key, T value, TimeSpan ttl) => map[key] = new Entry(Task.FromResult(value), time.GetUtcNow() + ttl);
+
     public int Count => map.Count;
 
     void Trim(DateTimeOffset now)

@@ -6,6 +6,7 @@ import type { Card, Track } from '../api'
 import { IME_CANCEL, IME_DONE, isTizen } from '../platform'
 import { artistNames } from '../player'
 import { useAccount } from '../account'
+import { isInPlaylist, isLiked, useMarks } from '../marks'
 import { focusInside, useApp } from './app'
 import { focusEl, keysMode, move } from './focus'
 import { openTrackMenu } from './overlays'
@@ -354,6 +355,7 @@ export function TrackList(props: {
   currentId?: string
   firstFocus?: boolean
 }) {
+  const { api } = useApp()
   const [limit, setLimit] = useState(STEP)
   const root = useRef<HTMLDivElement>(null)
   // Signed in: each row gets a menu button (like, dislike, add to playlist). Right from a row reaches it.
@@ -361,6 +363,8 @@ export function TrackList(props: {
 
   const total = props.tracks.length
   const shown = props.tracks.slice(0, limit)
+  // Signed in: a heart on liked songs and a playlist mark on songs already in one of your playlists.
+  useMarks(api, shown.map((t) => t.id), menu)
   const more = () => setLimit((l) => Math.min(total, l + STEP))
 
   useEffect(() => {
@@ -393,6 +397,7 @@ export function TrackList(props: {
             <div class="list-title">{t.title}</div>
             <div class="list-sub">{artistNames(t)}{props.showAlbum && t.album ? ' · ' + t.album.name : ''}</div>
           </div>
+          {menu ? <TrackMarks id={t.id} /> : null}
           <div class="list-side tnum">{t.duration ? clock(t.duration) : ''}</div>
           {menu ? (
             <button
@@ -410,6 +415,20 @@ export function TrackList(props: {
         </div>
       ))}
     </div>
+  )
+}
+
+/** The small marks of a song row: liked (heart), in one of your playlists (list). Not focusable. */
+function TrackMarks(props: { id: string }) {
+  const liked = isLiked(props.id)
+  const listed = isInPlaylist(props.id)
+  if (!liked && !listed) return null
+  const label = liked && listed ? 'Liked, in a playlist' : liked ? 'Liked' : 'In a playlist'
+  return (
+    <span class="track-marks" title={label} aria-label={label} role="img">
+      {liked ? <Icon name="heart-filled" class="mark-liked" /> : null}
+      {listed ? <Icon name="list-view" class="mark-listed" /> : null}
+    </span>
   )
 }
 

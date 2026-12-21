@@ -10,7 +10,7 @@
 
 Tube is a small, fast YouTube Music player for Windows, Samsung TVs (Tizen 5.0 and 5.5) and any browser. Search, browse home, albums, playlists and artists, and play with an endless radio after your pick, like YouTube Music does. No ads, no video.
 
-A self-hosted server does all the YouTube work, so the TV app stays tiny (about 26 KB gzipped) and there is one place to fix when YouTube changes something. It works without an account. With an optional Google sign-in, Home and the Library tab show your liked songs, playlists and artists.
+A self-hosted server does all the YouTube work, so the TV app stays tiny (about 26 KB gzipped) and there is one place to fix when YouTube changes something. It works without an account. With an optional Google sign-in, Home and the Library tab show what you played lately, your liked songs, playlists, saved albums and artists.
 
 > **Unofficial.** Tube is not affiliated with or endorsed by Google or YouTube. It uses unofficial YouTube Music web endpoints and [yt-dlp](https://github.com/yt-dlp/yt-dlp), which can break whenever YouTube changes things. You are responsible for following YouTube's terms of service. Meant for personal use on your own network.
 
@@ -20,7 +20,7 @@ A self-hosted server does all the YouTube work, so the TV app stays tiny (about 
 
 - Search for songs, artists, albums and playlists. Playing a song starts its radio, and when a list ends Tube carries on with a radio from the last track.
 - Album, playlist and artist pages (top songs, albums, singles, similar artists, artist radio). Now playing has Up next, Lyrics (when available), Album and Artist tabs.
-- Optional Google sign-in (OAuth device flow, YouTube Data API): liked songs, your playlists, like, dislike, add to playlist, create a private playlist.
+- Optional Google sign-in (OAuth device flow, YouTube Data API): liked songs, your playlists, like, dislike, add to playlist, create a private playlist, save albums to your library. Song rows show a heart when you liked a song and a list mark when it is in one of your playlists; artist pages list your liked songs by that artist.
 - The same interface on a Samsung TV (remote friendly, updates itself from your server), in a Windows app (media keys, tray icon, low consumption mode for gaming) and in any browser, installable to a phone's home screen.
 - Optional PIN lock shared with the other apps of [the transit family](#the-transit-family).
 
@@ -147,6 +147,7 @@ Set them on the `tube` service in `docker/compose.yaml` or in `docker/.env`. Row
 | `TUBE_WEB` | `web` next to the server | Folder of the web client it serves (the image sets `/app/web`). |
 | `TUBE_CLIENT_VERSION` | built in | WEB_REMIX client version sent to YouTube. Set a newer one if YouTube starts refusing requests. |
 | `TUBE_GOOGLE_CLIENT_ID`, `TUBE_GOOGLE_CLIENT_SECRET` | (unset) | Google OAuth client ("TVs and Limited Input devices"). Both set: Settings offers Google sign-in. |
+| `TUBE_TV_CLIENT_VERSION` | built in | YouTube TV client version used for saved albums only. Set a newer one if saving albums stops working. |
 | `TUBE_DATA` | `<app dir>/data` (image: `/data`) | Writable folder for the sign-in (`google.json`). |
 | `TUBE_DATA_DIR` | `./data` | Compose only: host folder mounted at `/data`. |
 | `TRANSIT_DIR` | `./transit` | Compose only: host folder mounted at `/transit`. |
@@ -189,7 +190,7 @@ Every installation uses its own Google Cloud project, so you create the OAuth cl
 
 Then in any app open Settings, Account, **Sign in with Google**, go to the address shown on your phone or computer and type the code. The refresh token is stored in `TUBE_DATA` (Docker: `docker/data/`, or `TUBE_DATA_DIR`).
 
-Signed in: Home shows only your data (liked songs, your playlists, the artists of your liked songs, most liked first), a **Library** tab has the same, private playlists open like any other, and Now playing and each track's menu (the `⋮` button, or Right from a row) have Like, Dislike and Add to playlist (pick one or create a private one). With sign-in configured but nobody signed in, Home shows a sign-in prompt instead of anonymous recommendations. The official API does not give saved albums, playlists of others you saved, or history. Liked songs are your liked videos in the Music category. Audio is always fetched anonymously. Quota is 10,000 units per day per Google project (a like or add costs 50, a page of a list 1), far more than one household uses.
+Signed in: Home shows only your data (Recently played, your playlists with Liked music first, saved albums, the artists of your liked songs, most liked first), a **Library** tab has liked songs, playlists, saved albums and artists, private playlists open like any other, and Now playing and each track's menu (the `⋮` button, or Right from a row) have Like, Dislike and Add to playlist (pick one or create a private one). With sign-in configured but nobody signed in, Home shows a sign-in prompt instead of anonymous recommendations. The official API does not give saved albums, playlists of others you saved, or history. Saved albums (the album page's Save button, Library, Home) therefore use YouTube Music's internal API as YouTube's TV client, the only one that still accepts these sign-in tokens (since August 2025 the website's client refuses them); if YouTube refuses it, the Save button just does not show and the rest keeps working. "Recently played" is Tube's own list of what you started. Liked songs are your liked videos in the Music category. Audio is always fetched anonymously. Quota is 10,000 units per day per Google project (a like or add costs 50, a page of a list 1), far more than one household uses.
 
 If you revoke access in your Google account, Settings says "Sign-in expired": sign in again there.
 
@@ -206,10 +207,11 @@ Security: anyone who can reach the server (and gets past the PIN lock, if on) ca
 ## Using it
 
 - **Search**: songs, artists, albums and playlists. Playing a song starts its radio.
-- **Album or playlist**: Play, Shuffle, or pick a track.
-- **Artist**: top songs, albums, singles, similar artists, and the artist's radio.
-- **Now playing**: cover, progress, shuffle the rest of the queue, repeat (off, all, one), and tabs for Up next, Lyrics, Album and Artist. Signed in: Like, Dislike, Add to playlist.
-- **Library** (signed in): liked songs (Play, Shuffle, or the whole list), your playlists and artists.
+- **Album or playlist**: Play, Shuffle, or pick a track. Signed in, albums have Save (to your YouTube Music library).
+- **Artist**: top songs, albums, singles, similar artists, and the artist's radio. Signed in: your liked songs by the artist.
+- **Now playing**: cover, progress, volume, shuffle the rest of the queue, repeat (off, all, one), and tabs for Up next, Lyrics, Album and Artist. Signed in: Add to playlist, Dislike, Like. The player bar hides while Now playing is open.
+- **Player bar**: signed in, Add to playlist left of Previous and Like right of Next.
+- **Library** (signed in): liked songs (Play, Shuffle, or the whole list), your playlists, saved albums and artists.
 - **Windows**: media keys, the Windows volume overlay and Bluetooth headset buttons control playback. The tray icon has Play/Pause, Next and Previous. Space toggles play; arrow keys move focus like on the TV.
 - **TV**: arrows move, Enter opens or plays, Back goes back; the media keys work from any screen.
 
@@ -234,6 +236,7 @@ The TV app is a small loader plus a copy of the interface. The Docker image also
 | Songs stopped playing after working before | YouTube changed something. Update yt-dlp: `docker restart yt-resolver` (it updates on start). |
 | Search and home fail with a 502 | YouTube refused the API call. Try again later, or set a newer `TUBE_CLIENT_VERSION`. |
 | The TV cannot connect | Check the server's IP, that the containers run, and that the firewall allows port 7336. |
+| Saving albums fails, no Save button on albums | YouTube refused its TV client (the only one that takes the sign-in for saved albums). Try a newer `TUBE_TV_CLIENT_VERSION`; everything else keeps working. |
 | "Sign-in expired" | Google refused the saved sign-in (access revoked, or the Cloud app is still in Testing: 7-day limit). Sign in again in Settings, Account, and publish the app to production to stop it recurring. |
 | The first song takes a few seconds | Normal: yt-resolver resolves it. The next track is resolved ahead, so it starts at once. |
 | TV playback problems | The TV sends its errors to the server log: `docker logs tube \| grep tvlog`. The endpoint has no login (like the rest of the API) and is capped in size and rate. |
@@ -291,7 +294,7 @@ Layout:
 - Early software (v0.2.0). The Windows app and web client are the most tested. The TV app has not been verified on every Tizen model.
 - Depends on unofficial YouTube Music endpoints and yt-dlp, so it can break at any time and may need an update.
 - Unfiltered search results are not parsed (filtered searches are).
-- The signed-in library has no saved albums or history (not in the official API).
+- The signed-in library has no history from YouTube (not in the official API); Recently played is Tube's own. Saved albums depend on YouTube's TV client accepting the sign-in, which YouTube may stop at any time.
 - Audio is always anonymous and AAC only. No video.
 - Not a hardened public service: the API is open on your network unless you turn on the PIN lock.
 

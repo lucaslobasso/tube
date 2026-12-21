@@ -49,6 +49,8 @@ services:
       TUBE_RESOLVER_TOKEN: ${YTR_TOKEN:-}
       TUBE_GOOGLE_CLIENT_ID: ${TUBE_GOOGLE_CLIENT_ID:-}
       TUBE_GOOGLE_CLIENT_SECRET: ${TUBE_GOOGLE_CLIENT_SECRET:-}
+      # Saved albums use YouTube's TV client; set a newer version here if YouTube starts refusing it.
+      TUBE_TV_CLIENT_VERSION: ${TUBE_TV_CLIENT_VERSION:-}
       # PIN gate: empty TRANSIT_SECRET = off. Same secret / device key in every transit app.
       TRANSIT_SECRET: ${TRANSIT_SECRET:-}
       TRANSIT_DEVICE_KEY: ${TRANSIT_DEVICE_KEY:-}

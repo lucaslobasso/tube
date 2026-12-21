@@ -2,9 +2,13 @@ namespace Tube.Server;
 
 public sealed record Options(int Port, string Lang, string Region, string ClientVersion, string WebDir,
     string? ResolverUrl = null, string? ResolverToken = null,
-    string? GoogleClientId = null, string? GoogleClientSecret = null, string DataDir = "data", bool LegacyCookies = false)
+    string? GoogleClientId = null, string? GoogleClientSecret = null, string DataDir = "data", bool LegacyCookies = false,
+    string TvClientVersion = Options.DefaultTvClientVersion)
 {
     public const string Version = "0.1.0";
+
+    /// <summary>YouTube's TV client version for saved albums (AlbumLibrary): the one ytmusicapi PR #1039 ran live in Nov 2026. YouTube refuses versions that get too old; override with TUBE_TV_CLIENT_VERSION.</summary>
+    public const string DefaultTvClientVersion = "7.20250923.13.00";
 
     /// <summary>Google sign-in is available: both halves of the OAuth client are set.</summary>
     public bool LoginAvailable => GoogleClientId is not null && GoogleClientSecret is not null;
@@ -40,7 +44,8 @@ public sealed record Options(int Port, string Lang, string Region, string Client
             // Writable folder for google.json (the refresh token).
             New(c, "TUBE_DATA") ?? Path.Combine(AppContext.BaseDirectory, "data"),
             // The cookies.txt account was replaced by Google sign-in; these are only noticed to say so.
-            Opt(c, "TUBE_COOKIES") is not null || Opt(c, "TUBE_RESOLVER_ACCOUNT_TOKEN") is not null);
+            Opt(c, "TUBE_COOKIES") is not null || Opt(c, "TUBE_RESOLVER_ACCOUNT_TOKEN") is not null,
+            New(c, "TUBE_TV_CLIENT_VERSION") ?? DefaultTvClientVersion);
     }
 
     /// <summary>

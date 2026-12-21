@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'preact/hooks'
 import { isLoginAvailable, setAccountFromInfo, useAccount } from '../../account'
 import { useApp, ScreenFrame } from '../app'
 import { Button, EmptyState, Icon, Loader, ShelfRow, ShelfSkeleton, useAsync } from '../components'
@@ -10,6 +11,12 @@ export function Home(props: { active: boolean }) {
   const needsSignIn = acct.state !== 'signedIn' && isLoginAvailable()
   // Refetched when the account changes (a live sign-in or sign-out), so no stale feed stays.
   const home = useAsync(() => api.home(), [api, acct.state === 'signedIn'])
+  // Coming back to Home picks up what was played meanwhile (Recently played) and library changes.
+  const wasActive = useRef(props.active)
+  useEffect(() => {
+    if (props.active && !wasActive.current) void home.reload()
+    wasActive.current = props.active
+  }, [props.active])
   return (
     <ScreenFrame active={props.active} onRefresh={home.reload}>
       <h1 class="page-title">Home</h1>
@@ -18,7 +25,7 @@ export function Home(props: { active: boolean }) {
           ? <>{h.shelves.map((s, i) => <ShelfRow key={s.title + i} title={s.title} items={s.items} first={i === 0} />)}</>
           : needsSignIn
             ? (
-              <EmptyState icon="user" title="Sign in to see your music" text="Home shows your liked songs, playlists and artists. Sign in with Google in Settings to get started.">
+              <EmptyState icon="user" title="Sign in to see your music" text="Home shows what you played lately, your playlists, saved albums and artists. Sign in with Google in Settings to get started.">
                 <Button first primary onClick={() => nav.tab({ name: 'settings' })}><Icon name="user" />Sign in with Google</Button>
               </EmptyState>
             )

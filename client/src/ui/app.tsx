@@ -30,6 +30,7 @@ import { UpdateHost } from './update'
 import { configureRemoteLog } from './transit/src/shell/remote-log'
 import { deviceKey, markReady, onDeepLink } from './transit/src/shell/shell'
 import { deepTarget, playTarget } from '../recent'
+import { resetMarks } from '../marks'
 import { AuthGate } from './transit/src/auth/gate'
 import { MediaTokenHold } from './auth'
 import { WindowControls } from './transit/src/WindowControls'
@@ -321,8 +322,12 @@ function Main(props: { server: string; setServer(url: string | null): void }) {
   // The account: from /api/info, and from any answer that says the sign-in expired (told once).
   useEffect(() => {
     setExpiredHandler(markExpired)
+    let lastState = ''
     const off = onAccountChange((a) => {
       if (takeExpiredToast(a.state)) showToast('YouTube Music sign-in expired — sign in again in Settings', true)
+      // Another account (or none): the song-row marks of the old one must go.
+      if (lastState && a.state !== lastState) resetMarks()
+      lastState = a.state
     })
     api.info().then(setAccountFromInfo, () => undefined)
     return off
@@ -379,9 +384,12 @@ function Main(props: { server: string; setServer(url: string | null): void }) {
 
   const ctx: AppCtx = { api, player, nav, server: props.server, setServer: props.setServer }
   const top = stack.length - 1
+  // Now playing shows the track, the transport and like / add, so the bar would only repeat it: it hides
+  // while that page is on top (the volume moves onto the page), and the stage takes its height.
+  const nowOpen = stack[top].route.name === 'now'
   return (
     <Ctx.Provider value={ctx}>
-      <div class="app app-shell" ref={root} data-f-base="">
+      <div class={'app app-shell' + (nowOpen ? ' now-open' : '')} ref={root} data-f-base="">
         <AppNav current={tabOf(stack)} />
         <div class="app-stage">
             {stack.map((e, i) => {
@@ -397,7 +405,7 @@ function Main(props: { server: string; setServer(url: string | null): void }) {
               return <Settings key={e.key} active={active} />
             })}
         </div>
-        <PlayerBar />
+        {nowOpen ? null : <PlayerBar />}
         <SheetHost />
         <ToastHost />
         {/* Held only while a sheet is open, not while music plays: the dialog opens with Later focused. */}

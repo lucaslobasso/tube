@@ -23,8 +23,8 @@ public sealed record SearchResult(Track[] Songs, Card[] Albums, Card[] Artists, 
 
 public sealed record HomeResult(Shelf[] Shelves);
 
-/// <summary>An album or a playlist.</summary>
-public sealed record Collection(string Kind, string Id, string Title, string Subtitle, string Thumb, Ref[] Artists, Track[] Tracks);
+/// <summary>An album or a playlist. AudioPlaylistId: an album's OLAK... playlist (what YouTube Music saves to the library).</summary>
+public sealed record Collection(string Kind, string Id, string Title, string Subtitle, string Thumb, Ref[] Artists, Track[] Tracks, string? AudioPlaylistId = null);
 
 public sealed record RadioStart(string VideoId, string PlaylistId);
 
@@ -73,6 +73,15 @@ public sealed record Lyrics(string Text, string? Source);
 
 public sealed record ErrorResponse(string Error);
 
+/// <summary>GET /api/marks: which of the asked video ids are liked, and which are in one of the account's own playlists.</summary>
+public sealed record MarksResult(string[] Liked, string[] InPlaylist);
+
+/// <summary>GET /api/artist/{id}/liked: the account's liked songs by that artist.</summary>
+public sealed record TrackListResult(Track[] Tracks);
+
+/// <summary>GET /api/album/{id}/saved and the POST body of /api/album/{id}/save.</summary>
+public sealed record SavedBody(bool? Saved);
+
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase, DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
 [JsonSerializable(typeof(SearchResult))]
 [JsonSerializable(typeof(HomeResult))]
@@ -93,4 +102,7 @@ public sealed record ErrorResponse(string Error);
 [JsonSerializable(typeof(GoogleToken))]
 [JsonSerializable(typeof(RecentBody))]
 [JsonSerializable(typeof(RecentFile))]
+[JsonSerializable(typeof(MarksResult))]
+[JsonSerializable(typeof(TrackListResult))]
+[JsonSerializable(typeof(SavedBody))]
 public partial class TubeJson : JsonSerializerContext;

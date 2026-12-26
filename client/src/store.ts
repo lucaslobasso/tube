@@ -54,8 +54,10 @@ export function saveServer(url: string | null): void {
 /**
  * The saved volume slider position (0..1; the audio gain is its cube, see volume.ts). Without `vol`, a legacy linear
  * `volume` becomes its cube root; first run is 0.5. A saved (near) zero starts at 0.5: the app should never open silent.
+ * The TV app has no volume slider (the remote sets the TV's own volume), so there it is always full, whatever was saved.
  */
-export function loadVol(): number {
+export function loadVol(tv: boolean): number {
+  if (tv) return 1
   let v = parseFloat(read('vol') || '')
   if (isNaN(v)) {
     const legacy = parseFloat(read('volume') || '')

@@ -4,7 +4,7 @@ import { thumb } from './api'
 import type { Api, RadioSeed, Track } from './api'
 import { artPx, isLow } from './low'
 import { rlog } from './ui/transit/src/shell/remote-log'
-import { postToHost } from './platform'
+import { isTizen, postToHost } from './platform'
 import { noteRecent, trackRecent } from './recent'
 import { appendUnique, needsMore, nextIndex, prevIndex, shuffleUpcoming } from './queue'
 import type { Repeat } from './queue'
@@ -38,7 +38,7 @@ export class Player {
   private prepared = ''
   /** Id of the track the audio element holds; '' while the next src is not set yet (the element still has the old track). */
   private audioId = ''
-  private vol = loadVol()
+  private vol = loadVol(isTizen)
 
   constructor(private api: Api) {
     const a = document.createElement('audio')

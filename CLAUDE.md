@@ -108,7 +108,7 @@ Same rules as the terminal project (ex reel); `shells/tizen/assemble.mjs` enforc
 ## Performance
 
 - Progress bars update the DOM directly on `timeupdate`; never re-render per tick.
-- The player bar is shown at a fixed height (`--player-h`, a "Nothing playing" state when idle); `.app-stage` stops above it and above the phone tab bar (`--nav-offset-bottom`). While Now playing is the top screen the bar is not rendered (`.app-shell.now-open` sets `--player-h: 0px`): the page has the track, transport and like/add; the volume (`Volume`, off on TV and below 900px) is on the page meanwhile. Signed in, the bar has Add to playlist left of Previous (hidden below 600px) and Like right of Next (`LikeButton`, shared with Now playing, whose action row is Add to playlist, Dislike, Like).
+- The player bar is shown at a fixed height (`--player-h`, a "Nothing playing" state when idle); `.app-stage` stops above it and above the phone tab bar (`--nav-offset-bottom`). While Now playing is the top screen the bar is not rendered (`.app-shell.now-open` sets `--player-h: 0px`): the page has the track, transport and like/add; the volume (`Volume`, off on TV and below 900px) is on the page meanwhile. The TV app always plays at full gain (`loadVol(true)`): the remote is its only volume. Signed in, the bar has Add to playlist left of Previous (hidden below 600px) and Like right of Next (`LikeButton`, shared with Now playing, whose action row is Add to playlist, Dislike, Like).
 - Track lists render in steps of 60 rows (`TrackList`).
 - The player pre-resolves the next track (`/api/prepare`), so skipping is instant; only the very first play waits for yt-resolver (about 2 s).
 
